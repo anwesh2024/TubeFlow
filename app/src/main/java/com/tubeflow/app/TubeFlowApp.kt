@@ -51,9 +51,30 @@ class TubeFlowApp : Application() {
                 FFmpeg.getInstance().init(this@TubeFlowApp)
             }.onSuccess {
                 _engineState.value = EngineState.READY
+                maybeAutoUpdateYtDlp()
             }.onFailure { err ->
                 _engineError.value = err.message ?: "Failed to initialize yt-dlp / FFmpeg"
                 _engineState.value = EngineState.ERROR
+            }
+        }
+    }
+
+    private fun maybeAutoUpdateYtDlp() {
+        appScope.launch {
+            val prefs = getSharedPreferences("tubeflow_engine", MODE_PRIVATE)
+            val lastCheck = prefs.getLong("last_ytdlp_update", 0L)
+            val now = System.currentTimeMillis()
+            // Auto-check once every 12 hours (or immediately on fresh install since bundled yt-dlp is 2025.11.12)
+            if (now - lastCheck < 12 * 60 * 60 * 1000L) return@launch
+            runCatching {
+                YoutubeDL.getInstance().updateYoutubeDL(this@TubeFlowApp, YoutubeDL.UpdateChannel.NIGHTLY)
+            }.onSuccess {
+                prefs.edit().putLong("last_ytdlp_update", now).apply()
+            }.onFailure {
+                runCatching {
+                    YoutubeDL.getInstance().updateYoutubeDL(this@TubeFlowApp, YoutubeDL.UpdateChannel.STABLE)
+                    prefs.edit().putLong("last_ytdlp_update", now).apply()
+                }
             }
         }
     }

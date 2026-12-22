@@ -169,65 +169,143 @@ class DownloadService : Service() {
 
                     if (cancelledIds.contains(task.id)) return@withTempCookieFile
 
-                    val request = YoutubeDLRequest(task.url).apply {
-                        addOption("--no-playlist")
-                        addOption("--no-mtime")
-                        addOption("--newline")
-                        addOption("--retries", "10")
-                        addOption("--fragment-retries", "10")
-                        addOption("--extractor-retries", "3")
-                        addOption("--socket-timeout", "15")
-                        addOption("-o", "${stagingDir.absolutePath}/%(title).120s.%(ext)s")
-
-                        if (cookieFile != null) {
-                            addOption("--cookies", cookieFile.absolutePath)
-                        }
-
-                        if (preset.isAudio) {
-                            addOption("-f", "bestaudio/best")
-                            addOption("-x")
-                            addOption("--audio-format", "mp3")
-                            addOption("--audio-quality", preset.audioBitrate)
-                            addOption("--embed-thumbnail")
-                            addOption("--add-metadata")
-                        } else {
-                            val h = preset.maxHeight
-                            val selector =
-                                "bestvideo[height<=$h][ext=mp4]+bestaudio[ext=m4a]/" +
-                                "bestvideo[height<=$h]+bestaudio/" +
-                                "best[height<=$h]/best"
-                            addOption("-f", selector)
-                            addOption("--merge-output-format", "mp4")
-                            addOption("--add-metadata")
-                        }
+                    // Ordered fallback strategies to bypass YouTube SABR / HTTP 403 errors
+                    val strategies = if (preset.maxHeight >= 1440) {
+                        listOf(
+                            "default_no_sdkless" to "youtube:player_client=default,-android_sdkless",
+                            "android" to "youtube:player_client=android",
+                            "ios_mweb" to "youtube:player_client=ios,mweb",
+                            "default" to ""
+                        )
+                    } else {
+                        listOf(
+                            "android" to "youtube:player_client=android",
+                            "default_no_sdkless" to "youtube:player_client=default,-android_sdkless",
+                            "ios_mweb" to "youtube:player_client=ios,mweb",
+                            "default" to ""
+                        )
                     }
 
-                    var lastEmitMs = 0L
-                    val response = YoutubeDL.getInstance().execute(request, task.id) { progress, etaSec, line ->
-                        if (cancelledIds.contains(task.id)) return@execute
-                        val parsed = ProgressParser.parseLine(line, progress, etaSec)
-                        parsed.percent?.let { task.progress = it }
-                        parsed.totalSize?.let { task.totalSize = it }
-                        parsed.speed?.let { task.speed = it }
-                        parsed.eta?.let { task.eta = it }
-                        parsed.stage?.let { task.state = it }
-                        parsed.stageLabel?.let { task.stageLabel = it }
+                    var lastError: Exception? = null
+                    var succeeded = false
+                    var triedAutoUpdate = false
 
-                        val now = System.currentTimeMillis()
-                        if (now - lastEmitMs > 180L || parsed.stage == DownloadState.MERGING) {
-                            lastEmitMs = now
+                    for ((idx, strategy) in strategies.withIndex()) {
+                        if (cancelledIds.contains(task.id)) return@withTempCookieFile
+
+                        val (name, extractorArgs) = strategy
+                        if (idx > 0) {
+                            // Clear stale .part/.ytdl from failed 403 attempt so yt-dlp gets fresh CDN URLs
+                            stagingDir.listFiles()?.forEach { f ->
+                                if (f.name.endsWith(".part") || f.name.endsWith(".ytdl") || f.name.endsWith(".temp")) {
+                                    runCatching { f.delete() }
+                                }
+                            }
+                            task.progress = 0f
+                            task.speed = ""
+                            task.eta = ""
+                            task.state = DownloadState.FETCHING
+                            task.stageLabel = "Bypassing 403 ($name)..."
                             persistAndEmit(this@DownloadService, task)
                             updateNotification(task)
                         }
+
+                        val request = YoutubeDLRequest(task.url).apply {
+                            addOption("--no-playlist")
+                            addOption("--no-mtime")
+                            addOption("--no-update")
+                            addOption("--force-ipv4")
+                            addOption("--newline")
+                            addOption("--retries", "10")
+                            addOption("--fragment-retries", "10")
+                            addOption("--extractor-retries", "3")
+                            addOption("--retry-sleep", "http:exp=1:12")
+                            addOption("--socket-timeout", "20")
+                            addOption("-o", "${stagingDir.absolutePath}/%(title).120s.%(ext)s")
+
+                            if (extractorArgs.isNotBlank()) {
+                                addOption("--extractor-args", extractorArgs)
+                            }
+                            if (cookieFile != null && name != "android") {
+                                // Android client often returns better non-SABR URLs without web cookies
+                                addOption("--cookies", cookieFile.absolutePath)
+                            }
+
+                            if (preset.isAudio) {
+                                addOption("-f", "bestaudio/best")
+                                addOption("-x")
+                                addOption("--audio-format", "mp3")
+                                addOption("--audio-quality", preset.audioBitrate)
+                                addOption("--embed-thumbnail")
+                                addOption("--add-metadata")
+                            } else {
+                                val h = preset.maxHeight
+                                val selector =
+                                    "bestvideo[height<=$h][ext=mp4]+bestaudio[ext=m4a]/" +
+                                    "bestvideo[height<=$h]+bestaudio/" +
+                                    "best[height<=$h]/best"
+                                addOption("-f", selector)
+                                addOption("--merge-output-format", "mp4")
+                                addOption("--add-metadata")
+                            }
+                        }
+
+                        var lastEmitMs = 0L
+                        val attemptResult = runCatching {
+                            val response = YoutubeDL.getInstance().execute(request, task.id) { progress, etaSec, line ->
+                                if (cancelledIds.contains(task.id)) return@execute
+                                val parsed = ProgressParser.parseLine(line, progress, etaSec)
+                                parsed.percent?.let { task.progress = it }
+                                parsed.totalSize?.let { task.totalSize = it }
+                                parsed.speed?.let { task.speed = it }
+                                parsed.eta?.let { task.eta = it }
+                                parsed.stage?.let { task.state = it }
+                                parsed.stageLabel?.let { task.stageLabel = it }
+
+                                val now = System.currentTimeMillis()
+                                if (now - lastEmitMs > 180L || parsed.stage == DownloadState.MERGING) {
+                                    lastEmitMs = now
+                                    persistAndEmit(this@DownloadService, task)
+                                    updateNotification(task)
+                                }
+                            }
+                            if (cancelledIds.contains(task.id)) return@runCatching true
+                            if (response.exitCode != 0) {
+                                val errText = response.err.orEmpty()
+                                throw IllegalStateException(formatCleanError(errText, response.exitCode))
+                            }
+                            true
+                        }
+
+                        if (cancelledIds.contains(task.id)) return@withTempCookieFile
+                        if (attemptResult.isSuccess) {
+                            succeeded = true
+                            break
+                        }
+
+                        val err = attemptResult.exceptionOrNull() as? Exception
+                            ?: IllegalStateException("Download failed")
+                        lastError = err
+                        val msg = err.message.orEmpty()
+
+                        // If HTTP 403 / SABR hit, auto-update yt-dlp once before trying fallback clients
+                        if (!triedAutoUpdate && (msg.contains("403") || msg.contains("SABR", true) || msg.contains("older than 90", true))) {
+                            triedAutoUpdate = true
+                            task.state = DownloadState.FETCHING
+                            task.stageLabel = "Updating yt-dlp engine..."
+                            persistAndEmit(this@DownloadService, task)
+                            runCatching {
+                                YoutubeDL.getInstance().updateYoutubeDL(this@DownloadService, YoutubeDL.UpdateChannel.NIGHTLY)
+                            }.onFailure {
+                                runCatching {
+                                    YoutubeDL.getInstance().updateYoutubeDL(this@DownloadService, YoutubeDL.UpdateChannel.STABLE)
+                                }
+                            }
+                        }
                     }
 
-                    if (cancelledIds.contains(task.id)) return@withTempCookieFile
-                    if (response.exitCode != 0) {
-                        val errText = response.err.orEmpty()
-                        throw IllegalStateException(
-                            errText.lineSequence().lastOrNull { it.isNotBlank() }
-                                ?: "Download failed (exit ${response.exitCode})"
-                        )
+                    if (!succeeded && !cancelledIds.contains(task.id)) {
+                        throw (lastError ?: IllegalStateException("Download failed after all fallback strategies"))
                     }
                 }
 
@@ -269,7 +347,7 @@ class DownloadService : Service() {
                     task.stageLabel = "Cancelled"
                 } else {
                     task.state = DownloadState.FAILED
-                    task.errorMessage = e.message ?: "Unexpected download error"
+                    task.errorMessage = formatCleanError(e.message.orEmpty(), -1)
                     task.stageLabel = "Failed"
                 }
                 task.speed = ""
@@ -472,6 +550,16 @@ class DownloadService : Service() {
                 tasks.take(150).forEach { arr.put(it.toJson()) }
                 File(context.filesDir, HISTORY_FILE).writeText(arr.toString())
             }
+        }
+
+        private fun formatCleanError(raw: String, exitCode: Int): String {
+            val lines = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
+            val errorLine = lines.lastOrNull { it.contains("ERROR:", ignoreCase = true) }
+            if (!errorLine.isNullOrBlank()) {
+                return errorLine.substring(errorLine.indexOf("ERROR:", ignoreCase = true)).take(240)
+            }
+            val fallback = lines.lastOrNull()
+            return if (!fallback.isNullOrBlank()) fallback.take(240) else "Download failed (exit $exitCode)"
         }
 
         private fun formatBytes(bytes: Long): String {
