@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TubeFlow" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/tf_accent</item>
+        <item name="colorPrimaryVariant">@color/tf_accent_alt</item>
+        <item name="colorSecondary">@color/tf_accent_alt</item>
+        <item name="android:windowBackground">@color/tf_bg</item>
+        <item name="android:statusBarColor">@color/tf_bg</item>
+        <item name="android:navigationBarColor">@color/tf_surface</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

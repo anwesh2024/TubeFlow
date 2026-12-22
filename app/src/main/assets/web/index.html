@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>TubeFlow</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="aurora-bg"></div>
+
+  <!-- Top App Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 4v11"></path>
+          <path d="m7 11 5 5 5-5"></path>
+          <path d="M5 19h14"></path>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">TubeFlow</div>
+        <div class="engine-pill" id="enginePill">
+          <span class="dot"></span>
+          <span id="engineText">Ready</span>
+        </div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="lang-chip" id="langToggle" type="button" aria-label="Toggle language">EN</button>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="content">
+    <!-- TAB 1: HOME / YOUTUBE -->
+    <section class="tab-view active" id="view-youtube">
+      <div class="glass-card hero-card">
+        <h1 class="hero-title" data-i18n="heroTitle">YouTube 4K ও MP3 ডাউনলোডার</h1>
+        <p class="hero-sub" data-i18n="heroSub">লিঙ্ক পেস্ট করুন অথবা সরাসরি অ্যাপের ভেতরেই YouTube চালিয়ে ভিডিও দেখুন ও ডাউনলোড করুন।</p>
+
+        <div class="url-bar">
+          <input type="url" id="urlInput" placeholder="https://youtube.com/watch?v=..." autocomplete="off" />
+          <button class="btn-primary" id="analyzeBtn" type="button" data-i18n="fetchBtn">ডাউনলোড</button>
+        </div>
+
+        <button class="btn-yt-launch" id="openYtBrowserBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.2 31.2 0 0 0 0 12a31.2 31.2 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.2 31.2 0 0 0 24 12a31.2 31.2 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z"/></svg>
+          <span data-i18n="openYtBtn">YouTube ব্রাউজার ও প্লেয়ার খুলুন</span>
+        </button>
+      </div>
+
+      <div class="feature-grid">
+        <div class="glass-card mini-stat">
+          <div class="stat-icon grad-red">4K</div>
+          <div class="stat-title" data-i18n="feat4kTitle">4K UHD ভিডিও</div>
+          <div class="stat-desc" data-i18n="feat4kDesc">2160p থেকে 360p MP4</div>
+        </div>
+        <div class="glass-card mini-stat">
+          <div class="stat-icon grad-purple">MP3</div>
+          <div class="stat-title" data-i18n="featMp3Title">HD অডিও MP3</div>
+          <div class="stat-desc" data-i18n="featMp3Desc">320k • কভার আর্টসহ</div>
+        </div>
+        <div class="glass-card mini-stat" id="quickStorageCard">
+          <div class="stat-icon grad-teal">SD</div>
+          <div class="stat-title" data-i18n="featSdTitle">ফোন বা SD কার্ড</div>
+          <div class="stat-desc" id="quickStorageLabel">Download / TubeFlow</div>
+        </div>
+        <div class="glass-card mini-stat" id="quickAccountCard">
+          <div class="stat-icon grad-amber">G</div>
+          <div class="stat-title" data-i18n="featAccTitle">YouTube আপডেট</div>
+          <div class="stat-desc" id="quickAccountLabel" data-i18n="notConnected">লগইন করা নেই</div>
+        </div>
+      </div>
+
+      <div class="glass-card yt-mode-hint hidden" id="ytOverlayBanner">
+        <span data-i18n="ytActiveHint">YouTube চালু আছে</span>
+        <button class="btn-ghost-sm" id="closeYtBrowserBtn" type="button" data-i18n="closeBtn">বন্ধ করুন</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: UPDATES / FEED -->
+    <section class="tab-view" id="view-feed">
+      <div class="section-head">
+        <h2 data-i18n="feedTitle">YouTube আপডেট</h2>
+        <button class="btn-ghost-sm" id="refreshFeedBtn" type="button" data-i18n="refreshBtn">রিফ্রেশ</button>
+      </div>
+
+      <div class="glass-card account-banner" id="feedAccountBanner">
+        <div>
+          <div class="banner-title" id="feedStatusTitle" data-i18n="feedRssTitle">চ্যানেল আপডেট ফিড (লগইন ছাড়াই)</div>
+          <div class="banner-sub" id="feedStatusSub" data-i18n="feedRssSub">যেকোনো চ্যানেলের নাম বা লিংক যোগ করুন অথবা Settings থেকে Gmail কুকি যুক্ত করুন।</div>
+        </div>
+        <button class="btn-ghost-sm" id="feedConnectBtn" type="button" data-i18n="connectBtn">যুক্ত করুন</button>
+      </div>
+
+      <div class="glass-card add-channel-card">
+        <div class="url-bar compact">
+          <input type="text" id="channelInput" placeholder="@channelname বা চ্যানেল লিঙ্ক" />
+          <button class="btn-primary" id="addChannelBtn" type="button" data-i18n="addBtn">যোগ</button>
+        </div>
+        <div class="chip-row" id="channelChips"></div>
+      </div>
+
+      <div class="feed-list" id="feedList">
+        <div class="empty-state" data-i18n="emptyFeed">এখনো কোনো আপডেট নেই। চ্যানেল যোগ করুন অথবা রিফ্রেশ করুন।</div>
+      </div>
+    </section>
+
+    <!-- TAB 3: DOWNLOADS -->
+    <section class="tab-view" id="view-downloads">
+      <div class="section-head">
+        <h2 data-i18n="downloadsTitle">ডাউনলোড তালিকা</h2>
+        <div class="filter-pills">
+          <button class="pill active" data-filter="all" type="button" data-i18n="filterAll">সব</button>
+          <button class="pill" data-filter="active" type="button" data-i18n="filterActive">চলমান</button>
+          <button class="pill" data-filter="done" type="button" data-i18n="filterDone">সম্পন্ন</button>
+        </div>
+      </div>
+
+      <div class="download-list" id="downloadList">
+        <div class="empty-state" data-i18n="emptyDownloads">এখনো কোনো ডাউনলোড শুরু হয়নি।</div>
+      </div>
+    </section>
+
+    <!-- TAB 4: SETTINGS -->
+    <section class="tab-view" id="view-settings">
+      <div class="section-head">
+        <h2 data-i18n="settingsTitle">সেটিংস</h2>
+      </div>
+
+      <!-- Storage Folder Card -->
+      <div class="glass-card setting-card">
+        <div class="setting-head">
+          <div class="setting-icon grad-teal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
+          </div>
+          <div class="setting-info">
+            <div class="setting-title" data-i18n="storageTitle">ডাউনলোড ফোল্ডার (Phone / SD Card)</div>
+            <div class="setting-sub" id="storagePathLabel">Internal Storage / Download / TubeFlow</div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary flex-1" id="pickFolderBtn" type="button" data-i18n="chooseFolderBtn">ফোল্ডার সিলেক্ট করুন</button>
+          <button class="btn-ghost" id="resetFolderBtn" type="button" data-i18n="resetBtn">ডিফল্ট</button>
+        </div>
+      </div>
+
+      <!-- Easy YouTube / Gmail Login Card -->
+      <div class="glass-card setting-card">
+        <div class="setting-head">
+          <div class="setting-icon grad-amber">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
+          </div>
+          <div class="setting-info">
+            <div class="setting-title" data-i18n="accountTitle">YouTube / Gmail অ্যাকাউন্ট</div>
+            <div class="setting-sub" id="accountStatusText" data-i18n="notConnected">লগইন করা নেই</div>
+          </div>
+        </div>
+        <p class="helper-note" data-i18n="cookieNote">Google সরাসরি অ্যাপের WebView-এ লগইন ব্লক করে। সবচেয়ে সহজ উপায়: Chrome ব্রাউজারে লগইন করে কুকি ইমপোর্ট করুন — এতে সাবস্ক্রিপশন ফিড ও প্রাইভেট/বয়স-সীমাবদ্ধ ভিডিও ডাউনলোড চলবে।</p>
+        <div class="btn-row wrap">
+          <button class="btn-ghost flex-1" id="browserLoginBtn" type="button" data-i18n="openBrowserLogin">ব্রাউজারে লগইন</button>
+          <button class="btn-primary flex-1" id="openCookieModalBtn" type="button" data-i18n="importCookiesBtn">কুকি যুক্ত করুন</button>
+          <button class="btn-ghost danger hidden" id="clearCookiesBtn" type="button" data-i18n="logoutBtn">মুছুন</button>
+        </div>
+      </div>
+
+      <!-- Language & Defaults -->
+      <div class="glass-card setting-card">
+        <div class="setting-row">
+          <div>
+            <div class="setting-title" data-i18n="langTitle">অ্যাপের ভাষা / Language</div>
+            <div class="setting-sub" data-i18n="langSub">বাংলা এবং English এর মধ্যে পরিবর্তন করুন</div>
+          </div>
+          <div class="segmented">
+            <button type="button" id="segBn" class="seg-btn active">বাংলা</button>
+            <button type="button" id="segEn" class="seg-btn">English</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-title" data-i18n="defaultQualTitle">ডিফল্ট কোয়ালিটি</div>
+            <div class="setting-sub" data-i18n="defaultQualSub">ডাউনলোড শুরুতে প্রি-সিলেক্টেড থাকবে</div>
+          </div>
+          <select id="defaultQualitySelect" class="select-input">
+            <option value="4k">4K UHD (2160p)</option>
+            <option value="2k">2K QHD (1440p)</option>
+            <option value="1080p" selected>1080p Full HD</option>
+            <option value="720p">720p HD</option>
+            <option value="mp3_320">MP3 (320 kbps)</option>
+            <option value="mp3_192">MP3 (192 kbps)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Engine Update -->
+      <div class="glass-card setting-card">
+        <div class="setting-head">
+          <div class="setting-icon grad-red">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+          </div>
+          <div class="setting-info">
+            <div class="setting-title" data-i18n="engineTitle">yt-dlp ও FFmpeg ইঞ্জিন</div>
+            <div class="setting-sub" id="engineDetailText">TubeFlow v1.0.0</div>
+          </div>
+        </div>
+        <button class="btn-ghost full" id="updateEngineBtn" type="button" data-i18n="updateEngineBtn">yt-dlp আপডেট করুন</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Fixed Bottom Navigation -->
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-tab="youtube" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+      <span data-i18n="navYouTube">YouTube</span>
+    </button>
+    <button class="nav-item" data-tab="feed" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
+      <span data-i18n="navFeed">আপডেট</span>
+    </button>
+    <button class="nav-item" data-tab="downloads" type="button">
+      <div class="nav-icon-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+        <span class="badge hidden" id="activeBadge">0</span>
+      </div>
+      <span data-i18n="navDownloads">ডাউনলোড</span>
+    </button>
+    <button class="nav-item" data-tab="settings" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      <span data-i18n="navSettings">সেটিংস</span>
+    </button>
+  </nav>
+
+  <!-- Quality Picker Bottom Sheet -->
+  <div class="modal-backdrop hidden" id="qualityModal">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-video">
+        <img id="sheetThumb" src="" alt="" />
+        <div class="sheet-meta">
+          <div class="sheet-title" id="sheetTitle">Fetching video details...</div>
+          <div class="sheet-sub" id="sheetChannel">YouTube</div>
+        </div>
+      </div>
+
+      <div class="sheet-section-label" data-i18n="videoQualLabel">ভিডিও কোয়ালিটি (MP4)</div>
+      <div class="quality-grid" id="videoQualityGrid"></div>
+
+      <div class="sheet-section-label" data-i18n="audioQualLabel">শুধু অডিও (MP3)</div>
+      <div class="quality-grid" id="audioQualityGrid"></div>
+
+      <div class="sheet-footer">
+        <button class="btn-ghost" id="closeQualityBtn" type="button" data-i18n="cancelBtn">বাতিল</button>
+        <button class="btn-primary flex-1" id="confirmDownloadBtn" type="button" data-i18n="startDownloadBtn">ডাউনলোড শুরু করুন</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cookie Import Modal -->
+  <div class="modal-backdrop hidden" id="cookieModal">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <h3 class="modal-title" data-i18n="cookieModalTitle">YouTube কুকি যুক্ত করুন</h3>
+      <ol class="steps-list" data-i18n-list="cookieSteps">
+        <li>Chrome/Kiwi/Firefox ব্রাউজারে আপনার Gmail দিয়ে YouTube লগইন করুন।</li>
+        <li><strong>Get cookies.txt LOCALLY</strong> বা <strong>Cookie-Editor</strong> দিয়ে <code>cookies.txt</code> বা JSON কপি/এক্সপোর্ট করুন।</li>
+        <li>নিচে পেস্ট করুন অথবা ফাইল সিলেক্ট করুন। কুকি আপনার ফোনেই এনক্রিপ্ট করে সেভ থাকবে।</li>
+      </ol>
+      <textarea id="cookieTextarea" class="cookie-input" rows="5" placeholder="# Netscape HTTP Cookie File... or JSON [...]"></textarea>
+      <div class="btn-row">
+        <button class="btn-ghost flex-1" id="pickCookieFileBtn" type="button" data-i18n="pickFileBtn">ফাইল সিলেক্ট</button>
+        <button class="btn-primary flex-1" id="saveCookieBtn" type="button" data-i18n="saveBtn">সেভ করুন</button>
+      </div>
+      <button class="btn-ghost full mt-8" id="closeCookieBtn" type="button" data-i18n="closeBtn">বন্ধ করুন</button>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,780 @@
+(() => {
+  const isNative = typeof window.TubeFlowNative !== 'undefined';
+
+  const PRESETS = [
+    { id: '4k', res: '4K UHD', tag: '2160p MP4', audio: false },
+    { id: '2k', res: '2K QHD', tag: '1440p MP4', audio: false },
+    { id: '1080p', res: '1080p', tag: 'Full HD', audio: false },
+    { id: '720p', res: '720p', tag: 'HD MP4', audio: false },
+    { id: '480p', res: '480p', tag: 'SD MP4', audio: false },
+    { id: '360p', res: '360p', tag: 'Data Saver', audio: false },
+    { id: 'mp3_320', res: '320k', tag: 'MP3 Studio', audio: true },
+    { id: 'mp3_192', res: '192k', tag: 'MP3 High', audio: true },
+    { id: 'mp3_128', res: '128k', tag: 'MP3 Lite', audio: true },
+  ];
+
+  const I18N = {
+    bn: {
+      heroTitle: 'YouTube 4K ও MP3 ডাউনলোডার',
+      heroSub: 'লিঙ্ক পেস্ট করুন অথবা সরাসরি অ্যাপের ভেতরেই YouTube চালিয়ে ভিডিও দেখুন ও ডাউনলোড করুন।',
+      fetchBtn: 'ডাউনলোড',
+      openYtBtn: 'YouTube ব্রাউজার ও প্লেয়ার খুলুন',
+      feat4kTitle: '4K UHD ভিডিও',
+      feat4kDesc: '2160p থেকে 360p MP4',
+      featMp3Title: 'HD অডিও MP3',
+      featMp3Desc: '320k • কভার আর্টসহ',
+      featSdTitle: 'ফোন বা SD কার্ড',
+      featAccTitle: 'YouTube আপডেট',
+      notConnected: 'লগইন করা নেই',
+      connectedCookies: 'কুকি যুক্ত আছে',
+      ytActiveHint: 'YouTube চালু আছে',
+      closeBtn: 'বন্ধ করুন',
+      feedTitle: 'YouTube আপডেট',
+      refreshBtn: 'রিফ্রেশ',
+      feedRssTitle: 'চ্যানেল আপডেট ফিড (লগইন ছাড়াই)',
+      feedRssSub: 'যেকোনো চ্যানেলের নাম বা লিংক যোগ করুন অথবা Settings থেকে Gmail কুকি যুক্ত করুন।',
+      feedSyncedTitle: 'YouTube অ্যাকাউন্ট সিঙ্কড',
+      feedSyncedSub: 'আপনার সাবস্ক্রাইব করা চ্যানেলের সর্বশেষ ভিডিও দেখাচ্ছে।',
+      connectBtn: 'যুক্ত করুন',
+      addBtn: 'যোগ',
+      emptyFeed: 'এখনো কোনো আপডেট নেই। চ্যানেল যোগ করুন অথবা রিফ্রেশ করুন।',
+      downloadsTitle: 'ডাউনলোড তালিকা',
+      filterAll: 'সব',
+      filterActive: 'চলমান',
+      filterDone: 'সম্পন্ন',
+      emptyDownloads: 'এখনো কোনো ডাউনলোড শুরু হয়নি।',
+      settingsTitle: 'সেটিংস',
+      storageTitle: 'ডাউনলোড ফোল্ডার (Phone / SD Card)',
+      chooseFolderBtn: 'ফোল্ডার সিলেক্ট করুন',
+      resetBtn: 'ডিফল্ট',
+      accountTitle: 'YouTube / Gmail অ্যাকাউন্ট',
+      cookieNote: 'Google সরাসরি অ্যাপের WebView-এ লগইন ব্লক করে। সবচেয়ে সহজ উপায়: Chrome ব্রাউজারে লগইন করে কুকি ইমপোর্ট করুন — এতে সাবস্ক্রিপশন ফিড ও প্রাইভেট/বয়স-সীমাবদ্ধ ভিডিও ডাউনলোড চলবে।',
+      openBrowserLogin: 'ব্রাউজারে লগইন',
+      importCookiesBtn: 'কুকি যুক্ত করুন',
+      logoutBtn: 'মুছুন',
+      langTitle: 'অ্যাপের ভাষা / Language',
+      langSub: 'বাংলা এবং English এর মধ্যে পরিবর্তন করুন',
+      defaultQualTitle: 'ডিফল্ট কোয়ালিটি',
+      defaultQualSub: 'ডাউনলোড শুরুতে প্রি-সিলেক্টেড থাকবে',
+      engineTitle: 'yt-dlp ও FFmpeg ইঞ্জিন',
+      updateEngineBtn: 'yt-dlp আপডেট করুন',
+      navYouTube: 'YouTube',
+      navFeed: 'আপডেট',
+      navDownloads: 'ডাউনলোড',
+      navSettings: 'সেটিংস',
+      videoQualLabel: 'ভিডিও কোয়ালিটি (MP4)',
+      audioQualLabel: 'শুধু অডিও (MP3)',
+      cancelBtn: 'বাতিল',
+      startDownloadBtn: 'ডাউনলোড শুরু করুন',
+      cookieModalTitle: 'YouTube কুকি যুক্ত করুন',
+      pickFileBtn: 'ফাইল সিলেক্ট',
+      saveBtn: 'সেভ করুন',
+      openBtn: 'চালান',
+      shareBtn: 'শেয়ার',
+      retryBtn: 'আবার চেষ্টা',
+      deleteBtn: 'মুছুন',
+      watchBtn: 'দেখুন',
+      engineReady: 'প্রস্তুত',
+      engineInit: 'লোড হচ্ছে...',
+      engineErr: 'ইঞ্জিন ত্রুটি',
+      cookieSteps: [
+        'Chrome/Kiwi/Firefox ব্রাউজারে আপনার Gmail দিয়ে YouTube লগইন করুন।',
+        '<strong>Get cookies.txt LOCALLY</strong> বা <strong>Cookie-Editor</strong> দিয়ে cookies.txt বা JSON কপি/এক্সপোর্ট করুন।',
+        'নিচে পেস্ট করুন অথবা ফাইল সিলেক্ট করুন। কুকি আপনার ফোনেই এনক্রিপ্ট করে সেভ থাকবে।'
+      ]
+    },
+    en: {
+      heroTitle: 'YouTube 4K & MP3 Downloader',
+      heroSub: 'Paste any link or browse and watch YouTube right inside the app with instant downloads.',
+      fetchBtn: 'Download',
+      openYtBtn: 'Open YouTube Browser & Player',
+      feat4kTitle: '4K UHD Video',
+      feat4kDesc: '2160p down to 360p MP4',
+      featMp3Title: 'HD Audio MP3',
+      featMp3Desc: '320k • Cover art & tags',
+      featSdTitle: 'Phone or SD Card',
+      featAccTitle: 'YouTube Updates',
+      notConnected: 'Not connected',
+      connectedCookies: 'Cookies connected',
+      ytActiveHint: 'YouTube player active',
+      closeBtn: 'Close',
+      feedTitle: 'YouTube Updates',
+      refreshBtn: 'Refresh',
+      feedRssTitle: 'Channel Updates (No Login)',
+      feedRssSub: 'Add any channel handle/URL below or import Gmail cookies in Settings for subscriptions.',
+      feedSyncedTitle: 'YouTube Account Synced',
+      feedSyncedSub: 'Showing latest uploads from your subscribed channels.',
+      connectBtn: 'Connect',
+      addBtn: 'Add',
+      emptyFeed: 'No updates yet. Add a channel or tap Refresh.',
+      downloadsTitle: 'Downloads',
+      filterAll: 'All',
+      filterActive: 'Active',
+      filterDone: 'Done',
+      emptyDownloads: 'No downloads started yet.',
+      settingsTitle: 'Settings',
+      storageTitle: 'Download Folder (Phone / SD Card)',
+      chooseFolderBtn: 'Choose Folder',
+      resetBtn: 'Default',
+      accountTitle: 'YouTube / Gmail Account',
+      cookieNote: 'Google blocks sign-in inside embedded WebViews. Easiest fix: sign in via Chrome and import cookies here for your Subscriptions feed and restricted videos.',
+      openBrowserLogin: 'Browser Login',
+      importCookiesBtn: 'Import Cookies',
+      logoutBtn: 'Clear',
+      langTitle: 'App Language / ভাষা',
+      langSub: 'Switch between Bengali and English',
+      defaultQualTitle: 'Default Quality',
+      defaultQualSub: 'Pre-selected when opening download sheet',
+      engineTitle: 'yt-dlp & FFmpeg Engine',
+      updateEngineBtn: 'Update yt-dlp',
+      navYouTube: 'YouTube',
+      navFeed: 'Updates',
+      navDownloads: 'Downloads',
+      navSettings: 'Settings',
+      videoQualLabel: 'Video Quality (MP4)',
+      audioQualLabel: 'Audio Only (MP3)',
+      cancelBtn: 'Cancel',
+      startDownloadBtn: 'Start Download',
+      cookieModalTitle: 'Import YouTube Cookies',
+      pickFileBtn: 'Pick File',
+      saveBtn: 'Save',
+      openBtn: 'Play',
+      shareBtn: 'Share',
+      retryBtn: 'Retry',
+      deleteBtn: 'Delete',
+      watchBtn: 'Watch',
+      engineReady: 'Ready',
+      engineInit: 'Warming up...',
+      engineErr: 'Engine Error',
+      cookieSteps: [
+        'Sign in to YouTube with your Gmail account in Chrome/Kiwi/Firefox.',
+        'Export cookies using <strong>Get cookies.txt LOCALLY</strong> or <strong>Cookie-Editor</strong>.',
+        'Paste below or pick the file. Cookies stay encrypted locally on your device.'
+      ]
+    }
+  };
+
+  const state = {
+    lang: 'bn',
+    defaultQuality: '1080p',
+    activeTab: 'youtube',
+    ytBrowserOpen: false,
+    downloadFilter: 'all',
+    storage: { label: 'Internal Storage / Download / TubeFlow', isCustom: false, isSdCard: false },
+    cookies: { connected: false, cookieCount: 0 },
+    engineState: 'READY',
+    downloads: [],
+    channels: [],
+    feeds: [],
+    accountSynced: false,
+    sheetVideo: { url: '', title: '', channel: '', thumbnail: '' },
+    selectedPreset: '1080p',
+    pendingCallbacks: {}
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function t(key) {
+    return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+  }
+
+  function applyLanguage() {
+    document.documentElement.lang = state.lang;
+    $('langToggle').textContent = state.lang === 'bn' ? 'EN' : 'বাং';
+    $('segBn').classList.toggle('active', state.lang === 'bn');
+    $('segEn').classList.toggle('active', state.lang === 'en');
+
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const k = el.getAttribute('data-i18n');
+      if (I18N[state.lang][k]) el.textContent = I18N[state.lang][k];
+    });
+    document.querySelectorAll('[data-i18n-list]').forEach((el) => {
+      const k = el.getAttribute('data-i18n-list');
+      const items = I18N[state.lang][k];
+      if (Array.isArray(items)) {
+        el.innerHTML = items.map((s) => `<li>${s}</li>`).join('');
+      }
+    });
+
+    renderEnginePill();
+    renderStorageAndAccount();
+    renderDownloads();
+    renderFeeds();
+  }
+
+  function renderEnginePill() {
+    const pill = $('enginePill');
+    const txt = $('engineText');
+    pill.classList.remove('busy', 'err');
+    if (state.engineState === 'INITIALIZING') {
+      pill.classList.add('busy');
+      txt.textContent = t('engineInit');
+    } else if (state.engineState === 'ERROR') {
+      pill.classList.add('err');
+      txt.textContent = t('engineErr');
+    } else {
+      txt.textContent = t('engineReady');
+    }
+  }
+
+  function renderStorageAndAccount() {
+    $('storagePathLabel').textContent = state.storage.label;
+    $('quickStorageLabel').textContent = state.storage.label.replace('Internal Storage / ', '');
+
+    if (state.cookies.connected) {
+      const lbl = `${t('connectedCookies')} (${state.cookies.cookieCount})`;
+      $('accountStatusText').textContent = lbl;
+      $('quickAccountLabel').textContent = t('connectedCookies');
+      $('clearCookiesBtn').classList.remove('hidden');
+      $('feedStatusTitle').textContent = t('feedSyncedTitle');
+      $('feedStatusSub').textContent = t('feedSyncedSub');
+    } else {
+      $('accountStatusText').textContent = t('notConnected');
+      $('quickAccountLabel').textContent = t('notConnected');
+      $('clearCookiesBtn').classList.add('hidden');
+      $('feedStatusTitle').textContent = t('feedRssTitle');
+      $('feedStatusSub').textContent = t('feedRssSub');
+    }
+  }
+
+  function renderQualityGrids() {
+    const buildTile = (p) => `
+      <button type="button" class="q-tile ${state.selectedPreset === p.id ? 'selected' : ''}" data-preset="${p.id}">
+        <div class="q-res">${p.res}</div>
+        <div class="q-tag">${p.tag}</div>
+      </button>`;
+
+    $('videoQualityGrid').innerHTML = PRESETS.filter((p) => !p.audio).map(buildTile).join('');
+    $('audioQualityGrid').innerHTML = PRESETS.filter((p) => p.audio).map(buildTile).join('');
+
+    document.querySelectorAll('.q-tile').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.selectedPreset = btn.getAttribute('data-preset');
+        renderQualityGrids();
+      });
+    });
+  }
+
+  function switchTab(tab, ytUrl = '') {
+    state.activeTab = tab;
+    document.querySelectorAll('.tab-view').forEach((v) => v.classList.remove('active'));
+    $(`view-${tab}`).classList.add('active');
+    document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.tab === tab));
+
+    if (tab === 'youtube' && state.ytBrowserOpen) {
+      nativeSetYt(true, ytUrl);
+    } else {
+      nativeSetYt(false, '');
+    }
+    if (tab === 'feed' && state.feeds.length === 0 && isNative) {
+      window.TubeFlowNative.fetchFeeds();
+    }
+  }
+
+  function nativeSetYt(visible, url) {
+    if (isNative) window.TubeFlowNative.setYouTubeMode(visible, url || '');
+  }
+
+  function setOverlay(open) {
+    if (isNative) window.TubeFlowNative.setOverlayOpen(open);
+  }
+
+  function openQualitySheet(url, preTitle = '', preThumb = '', preChannel = '') {
+    if (!url || !url.trim()) {
+      showToast(state.lang === 'bn' ? 'একটি YouTube লিঙ্ক দিন' : 'Please enter a YouTube URL');
+      return;
+    }
+    const cleanUrl = url.trim();
+    state.selectedPreset = state.defaultQuality || '1080p';
+    state.sheetVideo = {
+      url: cleanUrl,
+      title: preTitle || (state.lang === 'bn' ? 'ভিডিও তথ্য আনা হচ্ছে...' : 'Fetching video details...'),
+      thumbnail: preThumb || guessThumb(cleanUrl),
+      channel: preChannel || 'YouTube'
+    };
+    $('sheetTitle').textContent = state.sheetVideo.title;
+    $('sheetChannel').textContent = state.sheetVideo.channel;
+    $('sheetThumb').src = state.sheetVideo.thumbnail;
+    renderQualityGrids();
+    setOverlay(true);
+    $('qualityModal').classList.remove('hidden');
+
+    if (isNative) {
+      const cbId = `cb_${Date.now()}`;
+      state.pendingCallbacks[cbId] = (info) => {
+        if (info.ok) {
+          state.sheetVideo = {
+            url: info.url,
+            title: info.title || state.sheetVideo.title,
+            thumbnail: info.thumbnail || state.sheetVideo.thumbnail,
+            channel: info.channel || 'YouTube'
+          };
+          $('sheetTitle').textContent = state.sheetVideo.title;
+          $('sheetChannel').textContent = `${state.sheetVideo.channel} • Max ${info.maxHeight}p`;
+          if (state.sheetVideo.thumbnail) $('sheetThumb').src = state.sheetVideo.thumbnail;
+        }
+      };
+      window.TubeFlowNative.fetchVideoInfo(cleanUrl, cbId);
+    } else {
+      setTimeout(() => {
+        if (state.sheetVideo.url === cleanUrl) {
+          state.sheetVideo.title = 'COSTA RICA IN 4K 60fps HDR (Ultra HD)';
+          state.sheetVideo.channel = 'YouTube • Max 2160p';
+          $('sheetTitle').textContent = state.sheetVideo.title;
+          $('sheetChannel').textContent = state.sheetVideo.channel;
+        }
+      }, 150);
+    }
+  }
+
+  function closeQualitySheet() {
+    $('qualityModal').classList.add('hidden');
+    setOverlay(false);
+  }
+
+  function openCookieModal() {
+    setOverlay(true);
+    $('cookieModal').classList.remove('hidden');
+  }
+
+  function closeCookieModal() {
+    $('cookieModal').classList.add('hidden');
+    setOverlay(false);
+  }
+
+  function renderDownloads() {
+    const activeCount = state.downloads.filter((d) =>
+      ['QUEUED', 'FETCHING', 'DOWNLOADING', 'MERGING', 'SAVING'].includes(d.state)
+    ).length;
+    const badge = $('activeBadge');
+    badge.textContent = activeCount;
+    badge.classList.toggle('hidden', activeCount === 0);
+
+    const list = state.downloads.filter((d) => {
+      if (state.downloadFilter === 'active') {
+        return ['QUEUED', 'FETCHING', 'DOWNLOADING', 'MERGING', 'SAVING'].includes(d.state);
+      }
+      if (state.downloadFilter === 'done') return d.state === 'COMPLETED';
+      return true;
+    });
+
+    if (list.length === 0) {
+      $('downloadList').innerHTML = `<div class="empty-state">${t('emptyDownloads')}</div>`;
+      return;
+    }
+
+    $('downloadList').innerHTML = list.map((d) => {
+      const pct = Math.max(0, Math.min(100, Number(d.progress || 0)));
+      const isRunning = ['QUEUED', 'FETCHING', 'DOWNLOADING', 'MERGING', 'SAVING'].includes(d.state);
+      const badgeLabel = d.presetId.startsWith('mp3') ? d.presetId.toUpperCase().replace('_', ' ') : d.presetId.toUpperCase();
+      const thumb = d.thumbnail || guessThumb(d.url);
+      const metrics = [
+        d.speed ? `⚡ ${d.speed}` : '',
+        d.totalSize ? `📦 ${d.totalSize}` : '',
+        d.eta ? `⏱ ETA ${d.eta}` : ''
+      ].filter(Boolean).join('  •  ');
+
+      let actions = '';
+      if (isRunning) {
+        actions = `<button class="btn-ghost danger" data-act="cancel" data-id="${d.id}">${t('cancelBtn')}</button>`;
+      } else if (d.state === 'COMPLETED') {
+        actions = `
+          <button class="btn-primary" data-act="open" data-id="${d.id}">${t('openBtn')}</button>
+          <button class="btn-ghost" data-act="share" data-id="${d.id}">${t('shareBtn')}</button>
+          <button class="btn-ghost danger" data-act="delete" data-id="${d.id}">${t('deleteBtn')}</button>`;
+      } else {
+        actions = `
+          <button class="btn-primary" data-act="retry" data-id="${d.id}">${t('retryBtn')}</button>
+          <button class="btn-ghost danger" data-act="delete" data-id="${d.id}">${t('deleteBtn')}</button>`;
+      }
+
+      return `
+        <article class="dl-card state-${d.state}" data-id="${d.id}">
+          <div class="dl-top">
+            <div class="dl-thumb-wrap">
+              <img src="${escapeHtml(thumb)}" alt="" onerror="this.style.opacity=0.2" />
+              <span class="format-badge">${escapeHtml(badgeLabel)}</span>
+            </div>
+            <div class="dl-meta">
+              <div class="dl-title">${escapeHtml(d.title)}</div>
+              <div class="dl-sub-row">
+                <span class="stage-pill ${d.state}">${escapeHtml(d.stageLabel || d.state)}</span>
+                <span class="dl-percent">${pct.toFixed(pct >= 100 || pct === 0 ? 0 : 1)}%</span>
+              </div>
+            </div>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${d.state}" style="width:${pct}%"></div>
+          </div>
+          ${metrics ? `<div class="dl-metrics"><span>${escapeHtml(metrics)}</span></div>` : ''}
+          ${d.savedPath ? `<div class="dl-path">📁 ${escapeHtml(d.savedPath)}</div>` : ''}
+          ${d.errorMessage ? `<div class="dl-error">⚠ ${escapeHtml(d.errorMessage)}</div>` : ''}
+          <div class="dl-actions">${actions}</div>
+        </article>`;
+    }).join('');
+
+    $('downloadList').querySelectorAll('button[data-act]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.id;
+        const act = btn.dataset.act;
+        if (!isNative) return handleMockAction(act, id);
+        if (act === 'cancel') window.TubeFlowNative.cancelDownload(id);
+        if (act === 'retry') window.TubeFlowNative.retryDownload(id);
+        if (act === 'delete') window.TubeFlowNative.deleteDownload(id);
+        if (act === 'open') window.TubeFlowNative.openDownloadedFile(id);
+        if (act === 'share') window.TubeFlowNative.shareDownloadedFile(id);
+      });
+    });
+  }
+
+  function renderFeeds() {
+    $('channelChips').innerHTML = state.channels.map((ch) => `
+      <span class="ch-chip">${escapeHtml(ch.name)} <button data-rm="${ch.id}" type="button">&times;</button></span>
+    `).join('');
+
+    $('channelChips').querySelectorAll('button[data-rm]').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (isNative) window.TubeFlowNative.removeChannel(b.dataset.rm);
+      });
+    });
+
+    if (state.feeds.length === 0) {
+      $('feedList').innerHTML = `<div class="empty-state">${t('emptyFeed')}</div>`;
+      return;
+    }
+
+    $('feedList').innerHTML = state.feeds.map((v) => `
+      <div class="feed-card">
+        <img src="${escapeHtml(v.thumbnail)}" alt="" />
+        <div class="feed-body">
+          <div>
+            <div class="feed-title">${escapeHtml(v.title)}</div>
+            <div class="feed-meta">${escapeHtml(v.channel)}</div>
+          </div>
+          <div class="feed-btns">
+            <button class="btn-ghost" data-watch="${escapeHtml(v.url)}" type="button">${t('watchBtn')}</button>
+            <button class="btn-primary" data-dl="${escapeHtml(v.url)}" data-title="${escapeHtml(v.title)}" data-thumb="${escapeHtml(v.thumbnail)}" data-ch="${escapeHtml(v.channel)}" type="button">${t('fetchBtn')}</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+
+    $('feedList').querySelectorAll('button[data-watch]').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.ytBrowserOpen = true;
+        $('ytOverlayBanner').classList.remove('hidden');
+        switchTab('youtube', b.dataset.watch);
+      });
+    });
+    $('feedList').querySelectorAll('button[data-dl]').forEach((b) => {
+      b.addEventListener('click', () => {
+        openQualitySheet(b.dataset.dl, b.dataset.title, b.dataset.thumb, b.dataset.ch);
+      });
+    });
+  }
+
+  function saveSettings() {
+    if (isNative) {
+      window.TubeFlowNative.saveSettings(JSON.stringify({
+        lang: state.lang,
+        defaultQuality: state.defaultQuality
+      }));
+    }
+  }
+
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.add('hidden'), 2600);
+  }
+
+  function guessThumb(url) {
+    const m = (url || '').match(/(?:v=|youtu\.be\/|shorts\/)([A-Za-z0-9_-]{11})/);
+    return m ? `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg` : '';
+  }
+
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  // Browser preview mock data ONLY when not running inside the Android APK
+  function seedBrowserPreview() {
+    state.storage = { label: 'SD Card (A1B2-C3D4) / Movies / TubeFlow', isCustom: true, isSdCard: true };
+    state.downloads = [
+      {
+        id: 'demo1',
+        url: 'https://www.youtube.com/watch?v=LXb3EKWsInQ',
+        presetId: '4k',
+        title: 'COSTA RICA IN 4K 60fps HDR (Ultra HD)',
+        thumbnail: 'https://i.ytimg.com/vi/LXb3EKWsInQ/hqdefault.jpg',
+        state: 'DOWNLOADING',
+        progress: 68.4,
+        speed: '14.8 MB/s',
+        totalSize: '342.1 MB',
+        eta: '00:18',
+        stageLabel: 'Downloading'
+      },
+      {
+        id: 'demo2',
+        url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+        presetId: '1080p',
+        title: 'Big Buck Bunny 60fps — Blender Studio',
+        thumbnail: 'https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg',
+        state: 'MERGING',
+        progress: 96,
+        speed: '',
+        totalSize: '118.4 MB',
+        eta: '',
+        stageLabel: 'Merging with FFmpeg'
+      },
+      {
+        id: 'demo3',
+        url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        presetId: 'mp3_320',
+        title: 'Sample Audio Track (320kbps MP3 + Cover Art)',
+        thumbnail: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+        state: 'COMPLETED',
+        progress: 100,
+        totalSize: '8.9 MB',
+        savedPath: 'SD Card / Movies / TubeFlow / Sample Audio Track.mp3',
+        stageLabel: 'Completed'
+      }
+    ];
+    state.feeds = [
+      {
+        videoId: 'LXb3EKWsInQ',
+        url: 'https://www.youtube.com/watch?v=LXb3EKWsInQ',
+        title: 'COSTA RICA IN 4K 60fps HDR (Ultra HD)',
+        channel: 'Jacob + Katie Schwarz',
+        thumbnail: 'https://i.ytimg.com/vi/LXb3EKWsInQ/hqdefault.jpg'
+      }
+    ];
+  }
+
+  function handleMockAction(act, id) {
+    if (act === 'delete') {
+      state.downloads = state.downloads.filter((d) => d.id !== id);
+      renderDownloads();
+    } else if (act === 'cancel') {
+      const tItem = state.downloads.find((d) => d.id === id);
+      if (tItem) { tItem.state = 'CANCELLED'; tItem.stageLabel = 'Cancelled'; renderDownloads(); }
+    }
+  }
+
+  // Native Event Bus called from Kotlin MainActivity
+  window.__TubeFlow = {
+    emit(eventName, rawPayload) {
+      let data = {};
+      try { data = typeof rawPayload === 'string' ? JSON.parse(rawPayload) : rawPayload; } catch (_) {}
+
+      if (eventName === 'onEngineStatus') {
+        state.engineState = data.state || 'READY';
+        renderEnginePill();
+      } else if (eventName === 'onDownloadProgress') {
+        const idx = state.downloads.findIndex((d) => d.id === data.id);
+        if (idx >= 0) state.downloads[idx] = data;
+        else state.downloads.unshift(data);
+        renderDownloads();
+      } else if (eventName === 'onDownloadsRefresh') {
+        state.downloads = Array.isArray(data) ? data : [];
+        renderDownloads();
+      } else if (eventName === 'onStoragePicked') {
+        state.storage = data;
+        renderStorageAndAccount();
+        showToast(state.lang === 'bn' ? 'ফোল্ডার সেভ হয়েছে!' : 'Folder saved!');
+      } else if (eventName === 'onCookiesChanged') {
+        if (data.ok === false) {
+          showToast(data.error || 'Cookie error');
+        } else {
+          state.cookies = data;
+          renderStorageAndAccount();
+          showToast(data.connected
+            ? (state.lang === 'bn' ? 'কুকি যুক্ত হয়েছে!' : 'Cookies saved!')
+            : (state.lang === 'bn' ? 'কুকি মুছে ফেলা হয়েছে' : 'Cookies cleared'));
+        }
+      } else if (eventName === 'onVideoInfo') {
+        const cb = state.pendingCallbacks[data.callbackId];
+        if (cb) { cb(data); delete state.pendingCallbacks[data.callbackId]; }
+      } else if (eventName === 'onOpenQualitySheet') {
+        openQualitySheet(data.url, data.title || '');
+      } else if (eventName === 'onSharedUrl') {
+        $('urlInput').value = data.url || '';
+        openQualitySheet(data.url || '');
+      } else if (eventName === 'onGoogleAuthNotice') {
+        showToast(state.lang === 'bn'
+          ? 'Google লগইন ব্লক হলে Settings থেকে কুকি যুক্ত করুন'
+          : 'If Google blocks login, import cookies in Settings');
+      } else if (eventName === 'onFeedsLoaded') {
+        state.accountSynced = !!data.accountSynced;
+        state.channels = data.channels || state.channels;
+        state.feeds = data.videos || [];
+        renderFeeds();
+      } else if (eventName === 'onChannelAdded') {
+        showToast(data.ok ? (state.lang === 'bn' ? 'চ্যানেল যোগ হয়েছে!' : 'Channel added!') : (data.error || 'Error'));
+        if (data.ok) $('channelInput').value = '';
+      } else if (eventName === 'onYtDlpUpdated') {
+        showToast(data.ok ? `yt-dlp: ${data.status}` : (data.error || 'Update failed'));
+      }
+    }
+  };
+
+  function bindEvents() {
+    document.querySelectorAll('.nav-item').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    $('langToggle').addEventListener('click', () => {
+      state.lang = state.lang === 'bn' ? 'en' : 'bn';
+      saveSettings();
+      applyLanguage();
+    });
+    $('segBn').addEventListener('click', () => { state.lang = 'bn'; saveSettings(); applyLanguage(); });
+    $('segEn').addEventListener('click', () => { state.lang = 'en'; saveSettings(); applyLanguage(); });
+
+    $('defaultQualitySelect').addEventListener('change', (e) => {
+      state.defaultQuality = e.target.value;
+      saveSettings();
+    });
+
+    $('analyzeBtn').addEventListener('click', () => openQualitySheet($('urlInput').value));
+
+    $('openYtBrowserBtn').addEventListener('click', () => {
+      state.ytBrowserOpen = true;
+      $('ytOverlayBanner').classList.remove('hidden');
+      if (isNative) {
+        nativeSetYt(true, 'https://m.youtube.com/');
+      } else {
+        showToast('In the Android APK this opens the embedded YouTube player.');
+      }
+    });
+
+    $('closeYtBrowserBtn').addEventListener('click', () => {
+      state.ytBrowserOpen = false;
+      $('ytOverlayBanner').classList.add('hidden');
+      nativeSetYt(false, '');
+    });
+
+    $('quickStorageCard').addEventListener('click', () => switchTab('settings'));
+    $('quickAccountCard').addEventListener('click', () => switchTab('settings'));
+    $('feedConnectBtn').addEventListener('click', () => switchTab('settings'));
+
+    $('closeQualityBtn').addEventListener('click', closeQualitySheet);
+    $('confirmDownloadBtn').addEventListener('click', () => {
+      const { url, title, thumbnail, channel } = state.sheetVideo;
+      closeQualitySheet();
+      if (isNative) {
+        window.TubeFlowNative.startDownload(url, state.selectedPreset, title, thumbnail, channel);
+      } else {
+        state.downloads.unshift({
+          id: `mock_${Date.now()}`,
+          url,
+          presetId: state.selectedPreset,
+          title,
+          thumbnail,
+          state: 'DOWNLOADING',
+          progress: 42,
+          speed: '9.6 MB/s',
+          totalSize: '48.2 MB',
+          eta: '00:08',
+          stageLabel: 'Downloading'
+        });
+        renderDownloads();
+      }
+      state.ytBrowserOpen = false;
+      $('ytOverlayBanner').classList.add('hidden');
+      switchTab('downloads');
+      showToast(state.lang === 'bn' ? 'ডাউনলোড শুরু হয়েছে!' : 'Download started!');
+    });
+
+    document.querySelectorAll('.pill[data-filter]').forEach((p) => {
+      p.addEventListener('click', () => {
+        state.downloadFilter = p.dataset.filter;
+        document.querySelectorAll('.pill[data-filter]').forEach((x) => x.classList.toggle('active', x === p));
+        renderDownloads();
+      });
+    });
+
+    $('pickFolderBtn').addEventListener('click', () => {
+      if (isNative) window.TubeFlowNative.pickStorageFolder();
+      else showToast('Opens Android Storage / SD Card picker in APK');
+    });
+    $('resetFolderBtn').addEventListener('click', () => {
+      if (isNative) window.TubeFlowNative.resetStorageFolder();
+    });
+
+    $('browserLoginBtn').addEventListener('click', () => {
+      if (isNative) window.TubeFlowNative.openExternalYouTubeLogin();
+      else window.open('https://m.youtube.com/', '_blank');
+    });
+    $('openCookieModalBtn').addEventListener('click', openCookieModal);
+    $('closeCookieBtn').addEventListener('click', closeCookieModal);
+    $('pickCookieFileBtn').addEventListener('click', () => {
+      if (isNative) window.TubeFlowNative.pickCookieFile();
+    });
+    $('saveCookieBtn').addEventListener('click', () => {
+      const txt = $('cookieTextarea').value;
+      if (isNative) {
+        const res = JSON.parse(window.TubeFlowNative.saveCookies(txt));
+        if (res.ok) {
+          $('cookieTextarea').value = '';
+          closeCookieModal();
+        } else {
+          showToast(res.error || 'Invalid cookie text');
+        }
+      } else {
+        state.cookies = { connected: true, cookieCount: 12 };
+        renderStorageAndAccount();
+        closeCookieModal();
+      }
+    });
+    $('clearCookiesBtn').addEventListener('click', () => {
+      if (isNative) window.TubeFlowNative.clearCookies();
+      else { state.cookies = { connected: false, cookieCount: 0 }; renderStorageAndAccount(); }
+    });
+
+    $('refreshFeedBtn').addEventListener('click', () => {
+      if (isNative) {
+        window.TubeFlowNative.fetchFeeds();
+        showToast(state.lang === 'bn' ? 'আপডেট লোড হচ্ছে...' : 'Refreshing updates...');
+      }
+    });
+    $('addChannelBtn').addEventListener('click', () => {
+      const val = $('channelInput').value.trim();
+      if (!val) return;
+      if (isNative) window.TubeFlowNative.addChannel(val);
+    });
+
+    $('updateEngineBtn').addEventListener('click', () => {
+      if (isNative) {
+        showToast(state.lang === 'bn' ? 'yt-dlp আপডেট চেক হচ্ছে...' : 'Checking yt-dlp updates...');
+        window.TubeFlowNative.updateYtDlp();
+      }
+    });
+  }
+
+  function bootstrap() {
+    if (isNative) {
+      try {
+        const init = JSON.parse(window.TubeFlowNative.getInitialState());
+        state.lang = init.settings?.lang || 'bn';
+        state.defaultQuality = init.settings?.defaultQuality || '1080p';
+        state.storage = init.storage || state.storage;
+        state.cookies = init.cookies || state.cookies;
+        state.downloads = init.downloads || [];
+        state.channels = init.channels || [];
+        state.engineState = init.engineState || 'INITIALIZING';
+      } catch (_) {}
+    } else {
+      seedBrowserPreview();
+    }
+    $('defaultQualitySelect').value = state.defaultQuality;
+    bindEvents();
+    applyLanguage();
+  }
+
+  bootstrap();
+})();

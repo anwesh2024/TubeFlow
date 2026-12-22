@@ -1,0 +1,53 @@
+name: Build TubeFlow APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.8
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+
+      - name: Run Unit Tests
+        run: gradle testDebugUnitTest
+
+      - name: Build Android APKs (arm64-v8a & armeabi-v7a)
+        run: gradle assembleDebug
+
+      - name: Prepare cleanly named APKs
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/*arm64-v8a*.apk dist/TubeFlow-Android-arm64.apk
+          cp app/build/outputs/apk/debug/*armeabi-v7a*.apk dist/TubeFlow-Android-armv7.apk
+          ls -lh dist/
+
+      - name: Upload APK (Most Phones - arm64-v8a)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TubeFlow-Android-arm64
+          path: dist/TubeFlow-Android-arm64.apk
+          retention-days: 30
+
+      - name: Upload APK (Older Phones - armeabi-v7a)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TubeFlow-Android-armv7
+          path: dist/TubeFlow-Android-armv7.apk
+          retention-days: 30

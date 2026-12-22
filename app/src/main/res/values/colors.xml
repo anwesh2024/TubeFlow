@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="tf_bg">#08080D</color>
+    <color name="tf_surface">#12121A</color>
+    <color name="tf_accent">#FF2E54</color>
+    <color name="tf_accent_alt">#FF7A45</color>
+    <color name="tf_text">#F6F7FB</color>
+</resources>

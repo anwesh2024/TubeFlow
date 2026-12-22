@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TubeFlow</string>
+    <string name="notif_channel_name">Downloads</string>
+    <string name="notif_channel_desc">Video and audio download progress notifications</string>
+    <string name="notif_action_cancel">Cancel</string>
+</resources>
