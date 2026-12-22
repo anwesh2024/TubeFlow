@@ -87,7 +87,8 @@ class FeedFetcher(private val context: Context) {
                         val entries = root.optJSONArray("entries") ?: JSONArray()
                         for (i in 0 until entries.length()) {
                             val e = entries.optJSONObject(i) ?: continue
-                            val id = e.optString("id", "").ifBlank { continue }
+                            val id = e.optString("id", "")
+                            if (id.isBlank()) continue
                             items.add(
                                 JSONObject().apply {
                                     put("videoId", id)
@@ -110,7 +111,8 @@ class FeedFetcher(private val context: Context) {
         val channels = getSavedChannels()
         for (i in 0 until channels.length()) {
             val ch = channels.optJSONObject(i) ?: continue
-            val cid = ch.optString("id", "").ifBlank { continue }
+            val cid = ch.optString("id", "")
+            if (cid.isBlank()) continue
             runCatching {
                 val xml = httpGet("https://www.youtube.com/feeds/videos.xml?channel_id=$cid")
                 val videos = parseRssFeed(xml, cid).optJSONArray("videos") ?: JSONArray()
