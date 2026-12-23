@@ -123,7 +123,7 @@ object FastYouTubeExtractor {
             .filter { it.height in 1..targetH }
             .maxByOrNull { it.height }
 
-        val chosenVideo: VideoStream? = when {
+        val chosenVideo: VideoStream = when {
             mp4VideoOnly != null && anyVideoOnly != null && mp4VideoOnly.height >= anyVideoOnly.height -> mp4VideoOnly
             anyVideoOnly != null -> anyVideoOnly
             else -> exactProg ?: progressiveVideos.maxByOrNull { it.height }
