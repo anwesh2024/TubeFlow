@@ -59,6 +59,10 @@
       concurrentShortLabel: 'একসাথে ডাউনলোড',
       concurrentTitle: 'একসাথে সর্বোচ্চ ডাউনলোড',
       concurrentSub: 'বাকি ফাইলগুলো অটো কিউতে অপেক্ষা করবে',
+      videoThreadsTitle: 'ভিডিও স্পিড কানেকশন',
+      videoThreadsSub: 'YouTube স্লো লিমিট এড়াতে (ডিফল্ট 3)',
+      audioThreadsTitle: 'অডিও স্পিড কানেকশন',
+      audioThreadsSub: 'দ্রুত অডিও ডাউনলোডের জন্য (ডিফল্ট 2)',
       runningWord: 'চলমান',
       queuedWord: 'অপেক্ষায়',
       engineTitle: 'yt-dlp ও FFmpeg ইঞ্জিন',
@@ -135,6 +139,10 @@
       concurrentShortLabel: 'Simultaneous',
       concurrentTitle: 'Max Simultaneous Downloads',
       concurrentSub: 'Extra files wait automatically in queue',
+      videoThreadsTitle: 'Video Speed Connections',
+      videoThreadsSub: 'Bypass YouTube throttle (default 3)',
+      audioThreadsTitle: 'Audio Speed Connections',
+      audioThreadsSub: 'Faster audio download (default 2)',
       runningWord: 'active',
       queuedWord: 'queued',
       engineTitle: 'Hybrid Fast + yt-dlp Engine',
@@ -172,6 +180,8 @@
     lang: 'bn',
     defaultQuality: '1080p',
     maxConcurrent: 2,
+    videoThreads: 3,
+    audioThreads: 2,
     activeTab: 'youtube',
     ytBrowserOpen: false,
     downloadFilter: 'all',
@@ -661,9 +671,72 @@
       window.TubeFlowNative.saveSettings(JSON.stringify({
         lang: state.lang,
         defaultQuality: state.defaultQuality,
-        maxConcurrent: state.maxConcurrent
+        maxConcurrent: state.maxConcurrent,
+        videoThreads: state.videoThreads,
+        audioThreads: state.audioThreads
       }));
     }
+  }
+
+  function triggerBadgePop() {
+    const dlNav = document.querySelector('.nav-item[data-tab="downloads"]');
+    const badge = $('activeBadge');
+    [dlNav, badge].forEach((el) => {
+      if (!el) return;
+      el.classList.remove('pop');
+      // Force reflow so rapid consecutive downloads replay the bounce
+      void el.offsetWidth;
+      el.classList.add('pop');
+      setTimeout(() => el.classList.remove('pop'), 450);
+    });
+  }
+
+  function playPreviewFlyAnimation(thumbnailUrl) {
+    const fly = document.createElement('div');
+    fly.className = 'fly-thumb';
+    if (thumbnailUrl) {
+      const img = document.createElement('img');
+      img.src = thumbnailUrl;
+      img.alt = '';
+      img.onerror = () => { fly.textContent = '⬇'; };
+      fly.appendChild(img);
+    } else {
+      fly.textContent = '⬇';
+    }
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const startX = (w / 2) - 33;
+    const startY = (h * 0.56) - 21;
+    const dlNav = document.querySelector('.nav-item[data-tab="downloads"]');
+    const rect = dlNav ? dlNav.getBoundingClientRect() : { left: w * 0.625, top: h - 38, width: 0, height: 0 };
+    const endX = (rect.left + rect.width / 2) - 33;
+    const endY = (rect.top + rect.height / 2) - 21;
+    const ctrlX = startX + (w * 0.16);
+    const ctrlY = startY - 64;
+
+    fly.style.left = '0px';
+    fly.style.top = '0px';
+    fly.style.transform = `translate3d(${startX}px, ${startY}px, 0) scale(1)`;
+    document.body.appendChild(fly);
+
+    const startTs = performance.now();
+    const duration = 640;
+    const step = (now) => {
+      const t = Math.min(1, (now - startTs) / duration);
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const inv = 1 - ease;
+      const x = inv * inv * startX + 2 * inv * ease * ctrlX + ease * ease * endX;
+      const y = inv * inv * startY + 2 * inv * ease * ctrlY + ease * ease * endY;
+      const scale = 1 - (0.76 * ease);
+      fly.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale}) rotate(${10 * ease}deg)`;
+      fly.style.opacity = ease < 0.72 ? '1' : String(Math.max(0, 1 - (ease - 0.72) / 0.28));
+      if (t < 1) requestAnimationFrame(step);
+      else {
+        fly.remove();
+        triggerBadgePop();
+      }
+    };
+    requestAnimationFrame(step);
   }
 
   function setMaxConcurrent(val) {
@@ -865,9 +938,11 @@
       } else if (eventName === 'onChannelAdded') {
         showToast(data.ok ? (state.lang === 'bn' ? 'চ্যানেল যোগ হয়েছে!' : 'Channel added!') : (data.error || 'Error'));
         if (data.ok) $('channelInput').value = '';
+      } else if (eventName === 'onDownloadBadgePop') {
+        triggerBadgePop();
       } else if (eventName === 'onYtDlpUpdated') {
         if (data.ok && data.version) {
-          $('engineDetailText').textContent = `TubeFlow v1.3.0 • yt-dlp ${data.version}`;
+          $('engineDetailText').textContent = `TubeFlow v1.4.0 • yt-dlp ${data.version}`;
         }
         showToast(data.ok ? `yt-dlp: ${data.version || data.status}` : (data.error || 'Update failed'));
       }
@@ -899,6 +974,20 @@
     });
     $('maxConcurrentSelect').addEventListener('change', (e) => {
       setMaxConcurrent(e.target.value);
+    });
+    $('videoThreadsSelect').addEventListener('change', (e) => {
+      state.videoThreads = Math.max(1, Math.min(6, Number(e.target.value) || 3));
+      saveSettings();
+      showToast(state.lang === 'bn'
+        ? `ভিডিও স্পিড কানেকশন: ${state.videoThreads}`
+        : `Video connections: ${state.videoThreads}`);
+    });
+    $('audioThreadsSelect').addEventListener('change', (e) => {
+      state.audioThreads = Math.max(1, Math.min(4, Number(e.target.value) || 2));
+      saveSettings();
+      showToast(state.lang === 'bn'
+        ? `অডিও স্পিড কানেকশন: ${state.audioThreads}`
+        : `Audio connections: ${state.audioThreads}`);
     });
 
     $('langToggle').addEventListener('click', () => {
@@ -942,6 +1031,11 @@
       closeQualitySheet();
       if (isNative) {
         window.TubeFlowNative.startDownload(url, state.selectedPreset, title, thumbnail, channel);
+        if (typeof window.TubeFlowNative.playDownloadFlyAnimation === 'function') {
+          window.TubeFlowNative.playDownloadFlyAnimation(thumbnail || '');
+        } else {
+          playPreviewFlyAnimation(thumbnail || '');
+        }
       } else {
         state.downloads.unshift({
           id: `mock_${Date.now()}`,
@@ -949,20 +1043,19 @@
           presetId: state.selectedPreset,
           title,
           thumbnail,
-          state: 'DOWNLOADING',
-          progress: 42,
-          speed: '1.8 MB/s',
-          downloadedSize: '20.2 MB',
-          totalSize: '48.2 MB',
-          eta: '00:15',
-          stageLabel: 'Downloading'
+          state: 'QUEUED',
+          progress: 0,
+          speed: '',
+          downloadedSize: '',
+          totalSize: '',
+          eta: '',
+          stageLabel: 'Queued'
         });
-        renderDownloads();
+        scheduleDownloadUpdate(null);
+        playPreviewFlyAnimation(thumbnail || '');
       }
-      state.ytBrowserOpen = false;
-      $('ytOverlayBanner').classList.add('hidden');
-      switchTab('downloads');
-      showToast(state.lang === 'bn' ? 'ডাউনলোড শুরু হয়েছে!' : 'Download started!');
+      // Stay right on the current page (YouTube video / Home / Updates) — do NOT jump to Downloads tab!
+      showToast(state.lang === 'bn' ? 'ডাউনলোড কিউতে যোগ হয়েছে' : 'Added to downloads');
     });
 
     document.querySelectorAll('.pill[data-filter]').forEach((p) => {
@@ -1038,13 +1131,15 @@
         state.lang = init.settings?.lang || 'bn';
         state.defaultQuality = init.settings?.defaultQuality || '1080p';
         state.maxConcurrent = Math.max(1, Math.min(4, Number(init.settings?.maxConcurrent) || 2));
+        state.videoThreads = Math.max(1, Math.min(6, Number(init.settings?.videoThreads) || 3));
+        state.audioThreads = Math.max(1, Math.min(4, Number(init.settings?.audioThreads) || 2));
         state.storage = init.storage || state.storage;
         state.cookies = init.cookies || state.cookies;
         state.downloads = init.downloads || [];
         state.channels = init.channels || [];
         state.engineState = init.engineState || 'INITIALIZING';
         if (init.ytdlpVersion) {
-          $('engineDetailText').textContent = `TubeFlow v${init.appVersion || '1.3.0'} • yt-dlp ${init.ytdlpVersion}`;
+          $('engineDetailText').textContent = `TubeFlow v${init.appVersion || '1.4.0'} • yt-dlp ${init.ytdlpVersion}`;
         }
       } catch (_) {}
     } else {
@@ -1052,6 +1147,8 @@
     }
     $('defaultQualitySelect').value = state.defaultQuality;
     $('maxConcurrentSelect').value = String(state.maxConcurrent);
+    $('videoThreadsSelect').value = String(state.videoThreads);
+    $('audioThreadsSelect').value = String(state.audioThreads);
     bindEvents();
     applyLanguage();
   }

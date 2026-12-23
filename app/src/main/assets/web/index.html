@@ -223,6 +223,37 @@
             <option value="4">4</option>
           </select>
         </div>
+
+        <div class="divider"></div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-title" data-i18n="videoThreadsTitle">ভিডিও স্পিড কানেকশন</div>
+            <div class="setting-sub" data-i18n="videoThreadsSub">YouTube স্লো লিমিট এড়াতে (ডিফল্ট 3)</div>
+          </div>
+          <select id="videoThreadsSelect" class="select-input">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3" selected>3</option>
+            <option value="4">4</option>
+            <option value="6">6</option>
+          </select>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-title" data-i18n="audioThreadsTitle">অডিও স্পিড কানেকশন</div>
+            <div class="setting-sub" data-i18n="audioThreadsSub">দ্রুত অডিও ডাউনলোডের জন্য (ডিফল্ট 2)</div>
+          </div>
+          <select id="audioThreadsSelect" class="select-input">
+            <option value="1">1</option>
+            <option value="2" selected>2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select>
+        </div>
       </div>
 
       <!-- Engine Update -->
@@ -233,7 +264,7 @@
           </div>
           <div class="setting-info">
             <div class="setting-title" data-i18n="engineTitle">yt-dlp ও FFmpeg ইঞ্জিন</div>
-            <div class="setting-sub" id="engineDetailText">TubeFlow v1.3.0</div>
+            <div class="setting-sub" id="engineDetailText">TubeFlow v1.4.0</div>
           </div>
         </div>
         <button class="btn-ghost full" id="updateEngineBtn" type="button" data-i18n="updateEngineBtn">yt-dlp আপডেট করুন</button>

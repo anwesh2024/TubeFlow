@@ -1,17 +1,23 @@
 package com.tubeflow.app
 
 import android.Manifest
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -19,8 +25,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.graphics.drawable.GradientDrawable
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,8 +41,12 @@ import com.tubeflow.app.bridge.TubeFlowBridge
 import com.tubeflow.app.download.DownloadService
 import com.tubeflow.app.security.CookieStore
 import com.tubeflow.app.storage.StorageManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
@@ -351,6 +361,121 @@ class MainActivity : AppCompatActivity() {
             } else {
                 View.GONE
             }
+    }
+
+    /**
+     * Smooth native Bezier arc animation rendered on top of both ytWebView and appWebView,
+     * flying the video thumbnail card down into the bottom Downloads tab icon without leaving
+     * the current YouTube video page.
+     */
+    fun playDownloadFlyAnimation(thumbnailUrl: String) {
+        runOnUiThread {
+            val w = rootContainer.width.toFloat()
+            val h = rootContainer.height.toFloat()
+            if (w <= 0f || h <= 0f) {
+                emitToWeb("onDownloadBadgePop", "{}")
+                return@runOnUiThread
+            }
+
+            val cardW = dp(66)
+            val cardH = dp(42)
+
+            val flyCard = FrameLayout(this).apply {
+                layoutParams = FrameLayout.LayoutParams(cardW, cardH)
+                elevation = dp(16).toFloat()
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.parseColor("#FF2E54"), Color.parseColor("#FF7A45"))
+                ).apply {
+                    cornerRadius = dp(10).toFloat()
+                    setStroke(dp(1), Color.parseColor("#CCFFFFFF"))
+                }
+                clipToOutline = true
+                outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            }
+
+            val thumbView = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }
+            val arrowFallback = TextView(this).apply {
+                text = "⬇"
+                setTextColor(Color.WHITE)
+                textSize = 18f
+                gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+            flyCard.addView(thumbView)
+            flyCard.addView(arrowFallback)
+
+            val startX = (w / 2f) - (cardW / 2f)
+            val startY = (h * 0.56f) - (cardH / 2f)
+            // Downloads tab is the 3rd of 4 equal bottom-nav columns -> center ≈ 62.5% width
+            val endX = (w * 0.625f) - (cardW / 2f)
+            val endY = (h - dp(38) - rootContainer.paddingBottom) - (cardH / 2f)
+            val ctrlX = startX + (w * 0.16f)
+            val ctrlY = startY - dp(64)
+
+            flyCard.translationX = startX
+            flyCard.translationY = startY
+            rootContainer.addView(flyCard)
+
+            if (thumbnailUrl.startsWith("http")) {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val bmp = runCatching {
+                        val conn = (URL(thumbnailUrl).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 2_500
+                            readTimeout = 2_500
+                            instanceFollowRedirects = true
+                        }
+                        try {
+                            conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                        } finally {
+                            conn.disconnect()
+                        }
+                    }.getOrNull()
+                    if (bmp != null) {
+                        withContext(Dispatchers.Main) {
+                            if (flyCard.parent != null) {
+                                thumbView.setImageBitmap(bmp)
+                                arrowFallback.visibility = View.GONE
+                            }
+                        }
+                    }
+                }
+            }
+
+            ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 640L
+                interpolator = AccelerateDecelerateInterpolator()
+                addUpdateListener { anim ->
+                    val t = anim.animatedValue as Float
+                    val inv = 1f - t
+                    val x = inv * inv * startX + 2f * inv * t * ctrlX + t * t * endX
+                    val y = inv * inv * startY + 2f * inv * t * ctrlY + t * t * endY
+                    val scale = 1f - (0.76f * t)
+                    flyCard.translationX = x
+                    flyCard.translationY = y
+                    flyCard.scaleX = scale
+                    flyCard.scaleY = scale
+                    flyCard.rotation = 10f * t
+                    flyCard.alpha = if (t < 0.72f) 1f else (1f - ((t - 0.72f) / 0.28f)).coerceIn(0f, 1f)
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        rootContainer.removeView(flyCard)
+                        emitToWeb("onDownloadBadgePop", "{}")
+                    }
+                })
+                start()
+            }
+        }
     }
 
     fun launchFolderPicker() {

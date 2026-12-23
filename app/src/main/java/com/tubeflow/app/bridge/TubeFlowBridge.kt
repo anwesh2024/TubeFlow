@@ -43,7 +43,7 @@ class TubeFlowBridge(
             put("engineState", TubeFlowApp.engineState.value.name)
             put("engineError", TubeFlowApp.engineError.value ?: "")
             put("ytdlpVersion", runCatching { YoutubeDL.getInstance().version(activity) ?: "" }.getOrDefault(""))
-            put("appVersion", "1.3.0")
+            put("appVersion", "1.4.0")
         }
         return obj.toString()
     }
@@ -275,6 +275,11 @@ class TubeFlowBridge(
     }
 
     @JavascriptInterface
+    fun playDownloadFlyAnimation(thumbnailUrl: String) {
+        activity.playDownloadFlyAnimation(thumbnailUrl)
+    }
+
+    @JavascriptInterface
     fun fetchFeeds() {
         scope.launch(Dispatchers.IO) {
             runCatching { feedFetcher.fetchAllFeeds() }
@@ -354,11 +359,15 @@ class TubeFlowBridge(
             val obj = JSONObject(jsonStr)
             val oldLimit = prefs.getInt("maxConcurrent", 2).coerceIn(1, 4)
             val newLimit = obj.optInt("maxConcurrent", oldLimit).coerceIn(1, 4)
+            val videoThreads = obj.optInt("videoThreads", prefs.getInt("videoThreads", 3)).coerceIn(1, 6)
+            val audioThreads = obj.optInt("audioThreads", prefs.getInt("audioThreads", 2)).coerceIn(1, 4)
             prefs.edit()
                 .putString("lang", obj.optString("lang", "bn"))
                 .putString("defaultQuality", obj.optString("defaultQuality", "1080p"))
                 .putBoolean("wifiOnly", obj.optBoolean("wifiOnly", false))
                 .putInt("maxConcurrent", newLimit)
+                .putInt("videoThreads", videoThreads)
+                .putInt("audioThreads", audioThreads)
                 .apply()
             if (newLimit != oldLimit) {
                 DownloadService.notifyLimitChanged(activity)
@@ -371,5 +380,7 @@ class TubeFlowBridge(
         put("defaultQuality", prefs.getString("defaultQuality", "1080p"))
         put("wifiOnly", prefs.getBoolean("wifiOnly", false))
         put("maxConcurrent", prefs.getInt("maxConcurrent", 2).coerceIn(1, 4))
+        put("videoThreads", prefs.getInt("videoThreads", 3).coerceIn(1, 6))
+        put("audioThreads", prefs.getInt("audioThreads", 2).coerceIn(1, 4))
     }
 }

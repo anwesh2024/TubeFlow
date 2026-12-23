@@ -437,13 +437,13 @@ class DownloadService : Service() {
             stageText: String
         ) {
             try {
-                downloadPart(task, streamUrl, partFile, weightStart, weightSpan, stageText)
+                downloadPart(task, streamUrl, partFile, weightStart, weightSpan, stageText, isAudio = !isVideoSlot)
             } catch (e: PauseSignal) {
                 throw e
             } catch (e: CancelSignal) {
                 throw e
             } catch (e: Exception) {
-                // If cached YouTube URL expired after a long pause (403/410), refresh URL once and keep .part!
+                // If cached YouTube URL expired after a long pause (403/410), refresh URL once and keep .part & .chunks!
                 val msg = e.message.orEmpty()
                 if (msg.contains("403") || msg.contains("410") || msg.contains("404")) {
                     checkSignals()
@@ -451,7 +451,7 @@ class DownloadService : Service() {
                     fastPlans[task.id] = fresh
                     val newUrl = if (isVideoSlot) fresh.videoUrl else fresh.audioUrl
                     if (!newUrl.isNullOrBlank()) {
-                        downloadPart(task, newUrl, partFile, weightStart, weightSpan, stageText)
+                        downloadPart(task, newUrl, partFile, weightStart, weightSpan, stageText, isAudio = !isVideoSlot)
                         return
                     }
                 }
@@ -527,15 +527,20 @@ class DownloadService : Service() {
         partFile: File,
         weightStart: Float,
         weightSpan: Float,
-        stageText: String
+        stageText: String,
+        isAudio: Boolean
     ) {
         task.state = DownloadState.DOWNLOADING
         task.stageLabel = stageText
         persistAndEmit(this, task)
 
+        val threads = if (isAudio) getAudioThreads(this) else getVideoThreads(this)
+
         ResumableDownloader.downloadResumable(
             streamUrl = url,
             destPartFile = partFile,
+            isAudio = isAudio,
+            parallelConnections = threads,
             shouldPause = { pausedIds.contains(task.id) },
             shouldCancel = { cancelledIds.contains(task.id) },
             onProgress = { m ->
@@ -1046,6 +1051,18 @@ class DownloadService : Service() {
         fun getMaxConcurrent(context: Context): Int {
             return context.getSharedPreferences("tubeflow_settings", Context.MODE_PRIVATE)
                 .getInt("maxConcurrent", 2)
+                .coerceIn(1, 4)
+        }
+
+        fun getVideoThreads(context: Context): Int {
+            return context.getSharedPreferences("tubeflow_settings", Context.MODE_PRIVATE)
+                .getInt("videoThreads", 3)
+                .coerceIn(1, 6)
+        }
+
+        fun getAudioThreads(context: Context): Int {
+            return context.getSharedPreferences("tubeflow_settings", Context.MODE_PRIVATE)
+                .getInt("audioThreads", 2)
                 .coerceIn(1, 4)
         }
 
