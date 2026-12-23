@@ -42,7 +42,7 @@ class TubeFlowBridge(
             put("channels", feedFetcher.getSavedChannels())
             put("engineState", TubeFlowApp.engineState.value.name)
             put("engineError", TubeFlowApp.engineError.value ?: "")
-            put("appVersion", "1.0.1")
+            put("appVersion", "1.0.2")
         }
         return obj.toString()
     }

@@ -111,19 +111,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Prevent Android 15+ edge-to-edge overlap with status bar, punch-hole cutout, and nav bar
-        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
-        WindowInsetsControllerCompat(window, rootContainer).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
-        }
-
         // Embedded YouTube player/browser layer (sits behind or above the app bottom nav area)
         ytWebView = WebView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -194,6 +181,22 @@ class MainActivity : AppCompatActivity() {
         rootContainer.addView(ytDownloadPill)
         rootContainer.addView(fullscreenContainer)
         setContentView(rootContainer)
+
+        // Apply system bar & cutout insets safely AFTER setContentView so decorView is attached
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(rootContainer)
+        runCatching {
+            WindowInsetsControllerCompat(window, window.decorView).apply {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+            }
+        }
 
         bridge = TubeFlowBridge(this, lifecycleScope) { event, payload ->
             emitToWeb(event, payload)

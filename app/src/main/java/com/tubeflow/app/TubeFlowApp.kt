@@ -61,6 +61,7 @@ class TubeFlowApp : Application() {
 
     private fun maybeAutoUpdateYtDlp() {
         appScope.launch {
+            kotlinx.coroutines.delay(4_000L)
             val prefs = getSharedPreferences("tubeflow_engine", MODE_PRIVATE)
             val lastCheck = prefs.getLong("last_ytdlp_update", 0L)
             val now = System.currentTimeMillis()
