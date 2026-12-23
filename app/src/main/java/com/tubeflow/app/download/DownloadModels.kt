@@ -49,6 +49,7 @@ data class DownloadTask(
     var state: DownloadState = DownloadState.QUEUED,
     var progress: Float = 0f,
     var speed: String = "",
+    var downloadedSize: String = "",
     var totalSize: String = "",
     var eta: String = "",
     var stageLabel: String = "Queued",
@@ -72,6 +73,7 @@ data class DownloadTask(
         put("state", state.name)
         put("progress", progress.toDouble())
         put("speed", speed)
+        put("downloadedSize", downloadedSize)
         put("totalSize", totalSize)
         put("eta", eta)
         put("stageLabel", stageLabel)
@@ -94,6 +96,7 @@ data class DownloadTask(
                 .getOrDefault(DownloadState.FAILED),
             progress = obj.optDouble("progress", 0.0).toFloat(),
             speed = obj.optString("speed", ""),
+            downloadedSize = obj.optString("downloadedSize", ""),
             totalSize = obj.optString("totalSize", ""),
             eta = obj.optString("eta", ""),
             stageLabel = obj.optString("stageLabel", ""),

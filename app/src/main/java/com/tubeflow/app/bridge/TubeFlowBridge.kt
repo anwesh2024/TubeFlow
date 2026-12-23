@@ -43,7 +43,7 @@ class TubeFlowBridge(
             put("engineState", TubeFlowApp.engineState.value.name)
             put("engineError", TubeFlowApp.engineError.value ?: "")
             put("ytdlpVersion", runCatching { YoutubeDL.getInstance().version(activity) ?: "" }.getOrDefault(""))
-            put("appVersion", "1.1.0")
+            put("appVersion", "1.2.0")
         }
         return obj.toString()
     }
@@ -58,6 +58,11 @@ class TubeFlowBridge(
                     cleanUrl,
                     com.tubeflow.app.download.FormatPreset.FHD_1080
                 )
+                val sizesObj = JSONObject()
+                plan.presetSizes.forEach { (k, v) -> sizesObj.put(k, v) }
+                val availObj = JSONObject()
+                plan.presetAvailable.forEach { (k, v) -> availObj.put(k, v) }
+
                 JSONObject().apply {
                     put("callbackId", callbackId)
                     put("ok", true)
@@ -69,6 +74,8 @@ class TubeFlowBridge(
                     put("thumbnail", plan.thumbnail)
                     put("maxHeight", plan.maxHeight)
                     put("availableHeights", JSONArray(plan.availableHeights))
+                    put("presetSizes", sizesObj)
+                    put("presetAvailable", availObj)
                 }
             }
 

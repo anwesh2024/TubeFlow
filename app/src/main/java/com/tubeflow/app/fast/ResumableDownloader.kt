@@ -74,8 +74,9 @@ object ResumableDownloader {
             }
 
             var downloaded = existingBytes
-            var windowStartMs = System.currentTimeMillis()
-            var windowBytes = 0L
+            var speedSampleStartMs = System.currentTimeMillis()
+            var speedSampleBytes = 0L
+            var currentSpeedBps = 0L
             var lastEmitMs = 0L
 
             val buffer = ByteArray(64 * 1024)
@@ -95,18 +96,25 @@ object ResumableDownloader {
                         if (read == -1) break
                         out.write(buffer, 0, read)
                         downloaded += read
-                        windowBytes += read
+                        speedSampleBytes += read
 
                         val now = System.currentTimeMillis()
-                        if (now - lastEmitMs >= 160L) {
-                            val elapsedMs = (now - windowStartMs).coerceAtLeast(1L)
-                            val speed = (windowBytes * 1000L) / elapsedMs
-                            if (now - windowStartMs >= 1200L) {
-                                windowStartMs = now
-                                windowBytes = 0L
+                        val sampleElapsedMs = now - speedSampleStartMs
+                        // Recompute real bytes/sec strictly once per second to match OS network meter
+                        if (sampleElapsedMs >= 1_000L) {
+                            val instantBps = (speedSampleBytes * 1_000L) / sampleElapsedMs
+                            currentSpeedBps = if (currentSpeedBps == 0L) {
+                                instantBps
+                            } else {
+                                ((instantBps * 0.65) + (currentSpeedBps * 0.35)).toLong()
                             }
+                            speedSampleStartMs = now
+                            speedSampleBytes = 0L
+                        }
+
+                        if (now - lastEmitMs >= 350L) {
                             lastEmitMs = now
-                            onProgress(TransferMetrics(downloaded, totalBytes, speed))
+                            onProgress(TransferMetrics(downloaded, totalBytes, currentSpeedBps))
                         }
                     }
                     out.flush()

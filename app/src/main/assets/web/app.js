@@ -242,16 +242,28 @@
   }
 
   function renderQualityGrids() {
-    const buildTile = (p) => `
-      <button type="button" class="q-tile ${state.selectedPreset === p.id ? 'selected' : ''}" data-preset="${p.id}">
+    const sizes = state.sheetVideo.presetSizes || {};
+    const avail = state.sheetVideo.presetAvailable || {};
+    const isLoadingSizes = state.sheetVideo.loadingSizes;
+
+    const buildTile = (p) => {
+      const hasAvailInfo = Object.prototype.hasOwnProperty.call(avail, p.id);
+      const isAvail = !hasAvailInfo || avail[p.id] !== false;
+      const sizeText = !isAvail
+        ? 'N/A'
+        : (sizes[p.id] || (isLoadingSizes ? '...' : ''));
+      return `
+      <button type="button" class="q-tile ${state.selectedPreset === p.id ? 'selected' : ''} ${!isAvail ? 'unavailable' : ''}" data-preset="${p.id}" ${!isAvail ? 'disabled' : ''}>
         <div class="q-res">${p.res}</div>
         <div class="q-tag">${p.tag}</div>
+        ${sizeText ? `<div class="q-size ${!isAvail ? 'na' : ''}">${escapeHtml(sizeText)}</div>` : ''}
       </button>`;
+    };
 
     $('videoQualityGrid').innerHTML = PRESETS.filter((p) => !p.audio).map(buildTile).join('');
     $('audioQualityGrid').innerHTML = PRESETS.filter((p) => p.audio).map(buildTile).join('');
 
-    document.querySelectorAll('.q-tile').forEach((btn) => {
+    document.querySelectorAll('.q-tile:not([disabled])').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.selectedPreset = btn.getAttribute('data-preset');
         renderQualityGrids();
@@ -294,7 +306,10 @@
       url: cleanUrl,
       title: preTitle || (state.lang === 'bn' ? 'ভিডিও তথ্য আনা হচ্ছে...' : 'Fetching video details...'),
       thumbnail: preThumb || guessThumb(cleanUrl),
-      channel: preChannel || 'YouTube'
+      channel: preChannel || 'YouTube',
+      presetSizes: {},
+      presetAvailable: {},
+      loadingSizes: true
     };
     $('sheetTitle').textContent = state.sheetVideo.title;
     $('sheetChannel').textContent = state.sheetVideo.channel;
@@ -307,15 +322,27 @@
       const cbId = `cb_${Date.now()}`;
       state.pendingCallbacks[cbId] = (info) => {
         if (info.ok) {
+          const avail = info.presetAvailable || {};
+          if (avail[state.selectedPreset] === false) {
+            const firstOk = PRESETS.find((p) => !p.audio && avail[p.id] !== false);
+            if (firstOk) state.selectedPreset = firstOk.id;
+          }
           state.sheetVideo = {
             url: info.url,
             title: info.title || state.sheetVideo.title,
             thumbnail: info.thumbnail || state.sheetVideo.thumbnail,
-            channel: info.channel || 'YouTube'
+            channel: info.channel || 'YouTube',
+            presetSizes: info.presetSizes || {},
+            presetAvailable: avail,
+            loadingSizes: false
           };
           $('sheetTitle').textContent = state.sheetVideo.title;
           $('sheetChannel').textContent = `${state.sheetVideo.channel} • Max ${info.maxHeight}p`;
           if (state.sheetVideo.thumbnail) $('sheetThumb').src = state.sheetVideo.thumbnail;
+          renderQualityGrids();
+        } else {
+          state.sheetVideo.loadingSizes = false;
+          renderQualityGrids();
         }
       };
       window.TubeFlowNative.fetchVideoInfo(cleanUrl, cbId);
@@ -324,8 +351,25 @@
         if (state.sheetVideo.url === cleanUrl) {
           state.sheetVideo.title = 'COSTA RICA IN 4K 60fps HDR (Ultra HD)';
           state.sheetVideo.channel = 'YouTube • Max 2160p';
+          state.sheetVideo.presetSizes = {
+            '4k': '1.42 GB',
+            '2k': '680 MB',
+            '1080p': '242 MB',
+            '720p': '128 MB',
+            '480p': '64.5 MB',
+            '360p': '34.2 MB',
+            'mp3_320': '~12.4 MB',
+            'mp3_192': '~7.4 MB',
+            'mp3_128': '~5.0 MB'
+          };
+          state.sheetVideo.presetAvailable = {
+            '4k': true, '2k': true, '1080p': true, '720p': true, '480p': true, '360p': true,
+            'mp3_320': true, 'mp3_192': true, 'mp3_128': true
+          };
+          state.sheetVideo.loadingSizes = false;
           $('sheetTitle').textContent = state.sheetVideo.title;
           $('sheetChannel').textContent = state.sheetVideo.channel;
+          renderQualityGrids();
         }
       }, 150);
     }
@@ -374,9 +418,12 @@
       const badgeLabel = d.presetId.startsWith('mp3') ? d.presetId.toUpperCase().replace('_', ' ') : d.presetId.toUpperCase();
       const engineBadge = d.engine === 'ytdlp' ? 'yt-dlp' : '⚡ Fast';
       const thumb = d.thumbnail || guessThumb(d.url);
+      const sizeMetric = (d.downloadedSize && d.totalSize && d.state !== 'COMPLETED')
+        ? `📦 ${d.downloadedSize} / ${d.totalSize}`
+        : (d.totalSize ? `📦 ${d.totalSize}` : (d.downloadedSize ? `📦 ${d.downloadedSize}` : ''));
       const metrics = [
         d.speed ? `⚡ ${d.speed}` : '',
-        d.totalSize ? `📦 ${d.totalSize}` : '',
+        sizeMetric,
         d.eta ? `⏱ ETA ${d.eta}` : ''
       ].filter(Boolean).join('  •  ');
 
@@ -532,9 +579,10 @@
         thumbnail: 'https://i.ytimg.com/vi/LXb3EKWsInQ/hqdefault.jpg',
         state: 'DOWNLOADING',
         progress: 68.4,
-        speed: '14.8 MB/s',
+        speed: '1.2 MB/s',
+        downloadedSize: '234.0 MB',
         totalSize: '342.1 MB',
-        eta: '00:18',
+        eta: '01:30',
         stageLabel: 'Downloading'
       },
       {
@@ -546,6 +594,7 @@
         state: 'MERGING',
         progress: 96,
         speed: '',
+        downloadedSize: '113.7 MB',
         totalSize: '118.4 MB',
         eta: '',
         stageLabel: 'Merging with FFmpeg'
@@ -661,7 +710,7 @@
         if (data.ok) $('channelInput').value = '';
       } else if (eventName === 'onYtDlpUpdated') {
         if (data.ok && data.version) {
-          $('engineDetailText').textContent = `TubeFlow v1.1.0 • yt-dlp ${data.version}`;
+          $('engineDetailText').textContent = `TubeFlow v1.2.0 • yt-dlp ${data.version}`;
         }
         showToast(data.ok ? `yt-dlp: ${data.version || data.status}` : (data.error || 'Update failed'));
       }
@@ -723,9 +772,10 @@
           thumbnail,
           state: 'DOWNLOADING',
           progress: 42,
-          speed: '9.6 MB/s',
+          speed: '1.8 MB/s',
+          downloadedSize: '20.2 MB',
           totalSize: '48.2 MB',
-          eta: '00:08',
+          eta: '00:15',
           stageLabel: 'Downloading'
         });
         renderDownloads();
@@ -814,7 +864,7 @@
         state.channels = init.channels || [];
         state.engineState = init.engineState || 'INITIALIZING';
         if (init.ytdlpVersion) {
-          $('engineDetailText').textContent = `TubeFlow v${init.appVersion || '1.1.0'} • yt-dlp ${init.ytdlpVersion}`;
+          $('engineDetailText').textContent = `TubeFlow v${init.appVersion || '1.2.0'} • yt-dlp ${init.ytdlpVersion}`;
         }
       } catch (_) {}
     } else {

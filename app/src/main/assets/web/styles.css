@@ -894,8 +894,21 @@ html, body {
   box-shadow: 0 0 0 1px rgba(255, 46, 84, 0.35);
 }
 
+.q-tile.unavailable {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
 .q-res { font-size: 14px; font-weight: 800; }
 .q-tag { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.q-size {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #7ee7c6;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.q-size.na { color: #64748b; }
 
 .sheet-footer {
   display: flex;

@@ -23,12 +23,15 @@ data class FastMediaPlan(
     val audioUrl: String?,
     val audioExt: String,
     val needsMux: Boolean,
-    val isAudioOnly: Boolean
+    val isAudioOnly: Boolean,
+    val presetSizes: Map<String, String> = emptyMap(),
+    val presetAvailable: Map<String, Boolean> = emptyMap()
 )
 
 /**
  * Native Kotlin/Java YouTube extractor powered by NewPipeExtractor.
- * Starts extracting in ~1-2 seconds without spinning up Python or QuickJS.
+ * Starts extracting in ~1-2 seconds without spinning up Python or QuickJS
+ * and calculates accurate per-resolution file sizes from YouTube's manifest.
  */
 object FastYouTubeExtractor {
 
@@ -53,7 +56,7 @@ object FastYouTubeExtractor {
         val title = info.name.orEmpty().ifBlank { "YouTube Video" }
         val channel = info.uploaderName.orEmpty()
         val thumbnail = info.thumbnails.maxByOrNull { it.width }?.url.orEmpty()
-        val duration = info.duration
+        val duration = info.duration.coerceAtLeast(0L)
 
         val progressiveVideos = info.videoStreams.filter {
             it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl && it.content.isNotBlank()
@@ -72,6 +75,44 @@ object FastYouTubeExtractor {
 
         val maxHeight = allHeights.firstOrNull() ?: 1080
 
+        // Compute file sizes & availability for every preset from manifest metadata (zero extra requests!)
+        val presetSizes = mutableMapOf<String, String>()
+        val presetAvailable = mutableMapOf<String, Boolean>()
+        val defaultAudio = pickBestAudio(audios, preferM4a = true) ?: pickBestAudio(audios, preferM4a = false)
+        val defaultAudioBytes = estimateAudioBytes(defaultAudio, duration)
+
+        for (p in FormatPreset.entries) {
+            if (p.isAudio) {
+                presetAvailable[p.id] = audios.isNotEmpty()
+                val kbps = p.audioBitrate.filter { it.isDigit() }.toLongOrNull() ?: 192L
+                val estBytes = if (duration > 0L) (duration * kbps * 1000L) / 8L else 0L
+                presetSizes[p.id] = if (estBytes > 0L) "~${formatBytes(estBytes)}" else ""
+            } else {
+                val chosen = chooseVideoStream(progressiveVideos, videoOnly, p.maxHeight)
+                val available = allHeights.any { it >= p.maxHeight } || (p.maxHeight == 360 && chosen != null)
+                presetAvailable[p.id] = available
+                if (chosen != null) {
+                    val vBytes = estimateVideoBytes(chosen, duration)
+                    val total = if (chosen.isVideoOnly) {
+                        val aBytes = if (chosen.format == MediaFormat.MPEG_4) {
+                            defaultAudioBytes
+                        } else {
+                            estimateAudioBytes(pickBestAudio(audios, preferM4a = false), duration)
+                        }
+                        vBytes + aBytes
+                    } else {
+                        vBytes
+                    }
+                    presetSizes[p.id] = if (total > 0L) {
+                        val prefix = if ((chosen.itagItem?.contentLength ?: 0L) > 0L) "" else "~"
+                        "$prefix${formatBytes(total)}"
+                    } else ""
+                } else {
+                    presetSizes[p.id] = ""
+                }
+            }
+        }
+
         if (preset.isAudio) {
             val bestAudio = pickBestAudio(audios, preferM4a = false)
                 ?: throw IllegalStateException("No audio stream found")
@@ -87,47 +128,14 @@ object FastYouTubeExtractor {
                 audioUrl = bestAudio.content,
                 audioExt = bestAudio.format?.suffix ?: "m4a",
                 needsMux = false,
-                isAudioOnly = true
+                isAudioOnly = true,
+                presetSizes = presetSizes,
+                presetAvailable = presetAvailable
             )
         }
 
-        val targetH = preset.maxHeight
-
-        // Prefer progressive MP4 if it already hits requested quality (fastest: zero muxing needed!)
-        val exactProg = progressiveVideos
-            .filter { it.format == MediaFormat.MPEG_4 && it.height in 1..targetH }
-            .maxByOrNull { it.height }
-
-        if (exactProg != null && exactProg.height >= targetH) {
-            return FastMediaPlan(
-                title = title,
-                channel = channel,
-                thumbnail = thumbnail,
-                durationSec = duration,
-                maxHeight = maxHeight,
-                availableHeights = allHeights,
-                videoUrl = exactProg.content,
-                videoExt = "mp4",
-                audioUrl = null,
-                audioExt = "",
-                needsMux = false,
-                isAudioOnly = false
-            )
-        }
-
-        // Otherwise pick highest video-only stream <= targetH (supports 4K, 2K, 1080p, 720p!)
-        val mp4VideoOnly = videoOnly
-            .filter { it.format == MediaFormat.MPEG_4 && it.height in 1..targetH }
-            .maxByOrNull { it.height }
-        val anyVideoOnly = videoOnly
-            .filter { it.height in 1..targetH }
-            .maxByOrNull { it.height }
-
-        val chosenVideo: VideoStream = when {
-            mp4VideoOnly != null && anyVideoOnly != null && mp4VideoOnly.height >= anyVideoOnly.height -> mp4VideoOnly
-            anyVideoOnly != null -> anyVideoOnly
-            else -> exactProg ?: progressiveVideos.maxByOrNull { it.height }
-        } ?: throw IllegalStateException("No playable video stream found")
+        val chosenVideo = chooseVideoStream(progressiveVideos, videoOnly, preset.maxHeight)
+            ?: throw IllegalStateException("No playable video stream found")
 
         if (!chosenVideo.isVideoOnly) {
             return FastMediaPlan(
@@ -142,7 +150,9 @@ object FastYouTubeExtractor {
                 audioUrl = null,
                 audioExt = "",
                 needsMux = false,
-                isAudioOnly = false
+                isAudioOnly = false,
+                presetSizes = presetSizes,
+                presetAvailable = presetAvailable
             )
         }
 
@@ -162,8 +172,54 @@ object FastYouTubeExtractor {
             audioUrl = chosenAudio.content,
             audioExt = chosenAudio.format?.suffix ?: "m4a",
             needsMux = true,
-            isAudioOnly = false
+            isAudioOnly = false,
+            presetSizes = presetSizes,
+            presetAvailable = presetAvailable
         )
+    }
+
+    private fun chooseVideoStream(
+        progressiveVideos: List<VideoStream>,
+        videoOnly: List<VideoStream>,
+        targetH: Int
+    ): VideoStream? {
+        val exactProg = progressiveVideos
+            .filter { it.format == MediaFormat.MPEG_4 && it.height in 1..targetH }
+            .maxByOrNull { it.height }
+        if (exactProg != null && exactProg.height >= targetH) return exactProg
+
+        val mp4VideoOnly = videoOnly
+            .filter { it.format == MediaFormat.MPEG_4 && it.height in 1..targetH }
+            .maxByOrNull { it.height }
+        val anyVideoOnly = videoOnly
+            .filter { it.height in 1..targetH }
+            .maxByOrNull { it.height }
+
+        return when {
+            mp4VideoOnly != null && anyVideoOnly != null && mp4VideoOnly.height >= anyVideoOnly.height -> mp4VideoOnly
+            anyVideoOnly != null -> anyVideoOnly
+            else -> exactProg ?: progressiveVideos.maxByOrNull { it.height }
+        }
+    }
+
+    private fun estimateVideoBytes(stream: VideoStream, durationSec: Long): Long {
+        val cl = stream.itagItem?.contentLength ?: 0L
+        if (cl > 0L) return cl
+        val br = (stream.itagItem?.averageBitrate ?: 0).takeIf { it > 0 }
+            ?: (stream.itagItem?.bitrate ?: 0)
+        return if (br > 0 && durationSec > 0L) (br.toLong() * durationSec) / 8L else 0L
+    }
+
+    private fun estimateAudioBytes(stream: AudioStream?, durationSec: Long): Long {
+        if (stream == null) return 0L
+        val cl = stream.itagItem?.contentLength ?: 0L
+        if (cl > 0L) return cl
+        val itagBr = (stream.itagItem?.averageBitrate ?: 0).takeIf { it > 0 }
+            ?: (stream.itagItem?.bitrate ?: 0)
+        if (itagBr > 0 && durationSec > 0L) return (itagBr.toLong() * durationSec) / 8L
+        val raw = if (stream.averageBitrate > 0) stream.averageBitrate else stream.bitrate
+        val bps = if (raw > 5_000) raw.toLong() else raw.toLong() * 1000L
+        return if (bps > 0L && durationSec > 0L) (bps * durationSec) / 8L else 0L
     }
 
     private fun pickBestAudio(audios: List<AudioStream>, preferM4a: Boolean): AudioStream? {
@@ -175,5 +231,17 @@ object FastYouTubeExtractor {
             }
         }
         return audios.maxByOrNull { if (it.averageBitrate > 0) it.averageBitrate else it.bitrate }
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes <= 0L) return ""
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (mb >= 1024.0) {
+            String.format("%.2f GB", mb / 1024.0)
+        } else if (mb >= 100.0) {
+            String.format("%.0f MB", mb)
+        } else {
+            String.format("%.1f MB", mb)
+        }
     }
 }

@@ -129,6 +129,7 @@ class DownloadService : Service() {
                     task.state = DownloadState.QUEUED
                     task.progress = 0f
                     task.speed = ""
+                    task.downloadedSize = ""
                     task.eta = ""
                     task.errorMessage = ""
                     task.stageLabel = "Retrying..."
@@ -248,6 +249,7 @@ class DownloadService : Service() {
                 fastPlans.remove(task.id)
                 task.state = DownloadState.COMPLETED
                 task.progress = 100f
+                task.downloadedSize = ""
                 task.totalSize = formatBytes(saved.sizeBytes)
                 task.savedUri = saved.uri.toString()
                 task.savedPath = saved.displayPath
@@ -448,8 +450,11 @@ class DownloadService : Service() {
                 task.progress = (weightStart + ratio * weightSpan).coerceIn(0f, 99f)
                 task.state = DownloadState.DOWNLOADING
                 task.stageLabel = stageText
-                task.speed = if (m.bytesPerSec > 0L) "${formatBytes(m.bytesPerSec)}/s" else ""
-                task.totalSize = if (m.totalBytes > 0L) formatBytes(m.totalBytes) else formatBytes(m.bytesDownloaded)
+                if (m.bytesPerSec > 0L) {
+                    task.speed = "${formatSpeed(m.bytesPerSec)}/s"
+                }
+                task.downloadedSize = formatBytes(m.bytesDownloaded)
+                task.totalSize = if (m.totalBytes > 0L) formatBytes(m.totalBytes) else ""
                 task.eta = if (m.bytesPerSec > 0L && m.totalBytes > m.bytesDownloaded) {
                     val secs = (m.totalBytes - m.bytesDownloaded) / m.bytesPerSec
                     ProgressParser.formatEta(secs)
@@ -566,6 +571,9 @@ class DownloadService : Service() {
                         val parsed = ProgressParser.parseLine(line, progress, etaSec)
                         parsed.percent?.let { task.progress = it }
                         parsed.totalSize?.let { task.totalSize = it }
+                        if (parsed.percent != null && task.totalSize.isNotBlank()) {
+                            task.downloadedSize = estimateDownloadedLabel(task.totalSize, parsed.percent)
+                        }
                         parsed.speed?.let { task.speed = it }
                         parsed.eta?.let { task.eta = it }
                         parsed.stage?.let { task.state = it }
@@ -637,6 +645,9 @@ class DownloadService : Service() {
     private fun updateNotification(task: DownloadTask) {
         val sub = buildString {
             append("${task.progress.toInt()}%")
+            if (task.downloadedSize.isNotBlank() && task.totalSize.isNotBlank()) {
+                append(" • ${task.downloadedSize} / ${task.totalSize}")
+            }
             if (task.speed.isNotBlank()) append(" • ${task.speed}")
             if (task.eta.isNotBlank()) append(" • ETA ${task.eta}")
         }
@@ -855,6 +866,25 @@ class DownloadService : Service() {
                 idx++
             }
             return String.format("%.1f %s", size, units[idx])
+        }
+
+        private fun formatSpeed(bytesPerSec: Long): String {
+            if (bytesPerSec <= 0L) return ""
+            val mb = bytesPerSec / (1024.0 * 1024.0)
+            return if (mb >= 1.0) {
+                String.format("%.1f MB", mb)
+            } else {
+                String.format("%.0f KB", bytesPerSec / 1024.0)
+            }
+        }
+
+        private fun estimateDownloadedLabel(totalLabel: String, percent: Float): String {
+            val m = Regex("""([\d.]+)\s*([KMGTP]?i?B)""", RegexOption.IGNORE_CASE).find(totalLabel)
+                ?: return ""
+            val totalVal = m.groupValues[1].toDoubleOrNull() ?: return ""
+            val unit = m.groupValues[2].uppercase().replace("IB", "B")
+            val part = totalVal * (percent.coerceIn(0f, 100f) / 100.0)
+            return String.format("%.1f %s", part, unit)
         }
 
         fun enqueue(context: Context, url: String, presetId: String, title: String = "", thumbnail: String = "", channel: String = "") {
