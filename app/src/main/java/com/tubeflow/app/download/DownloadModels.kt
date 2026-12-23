@@ -6,6 +6,7 @@ enum class DownloadState {
     QUEUED,
     FETCHING,
     DOWNLOADING,
+    PAUSED,
     MERGING,
     SAVING,
     COMPLETED,
@@ -51,6 +52,7 @@ data class DownloadTask(
     var totalSize: String = "",
     var eta: String = "",
     var stageLabel: String = "Queued",
+    var engine: String = "fast",
     var savedUri: String = "",
     var savedPath: String = "",
     var errorMessage: String = "",
@@ -73,6 +75,7 @@ data class DownloadTask(
         put("totalSize", totalSize)
         put("eta", eta)
         put("stageLabel", stageLabel)
+        put("engine", engine)
         put("savedUri", savedUri)
         put("savedPath", savedPath)
         put("errorMessage", errorMessage)
@@ -94,6 +97,7 @@ data class DownloadTask(
             totalSize = obj.optString("totalSize", ""),
             eta = obj.optString("eta", ""),
             stageLabel = obj.optString("stageLabel", ""),
+            engine = obj.optString("engine", "fast"),
             savedUri = obj.optString("savedUri", ""),
             savedPath = obj.optString("savedPath", ""),
             errorMessage = obj.optString("errorMessage", ""),

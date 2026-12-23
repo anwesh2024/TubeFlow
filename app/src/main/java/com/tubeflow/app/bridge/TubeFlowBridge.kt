@@ -43,7 +43,7 @@ class TubeFlowBridge(
             put("engineState", TubeFlowApp.engineState.value.name)
             put("engineError", TubeFlowApp.engineError.value ?: "")
             put("ytdlpVersion", runCatching { YoutubeDL.getInstance().version(activity) ?: "" }.getOrDefault(""))
-            put("appVersion", "1.0.3")
+            put("appVersion", "1.1.0")
         }
         return obj.toString()
     }
@@ -51,12 +51,39 @@ class TubeFlowBridge(
     @JavascriptInterface
     fun fetchVideoInfo(url: String, callbackId: String) {
         scope.launch(Dispatchers.IO) {
+            val cleanUrl = url.trim()
+            // 1. Try blazing-fast native NewPipeExtractor (~1s, zero Python!)
+            val fastResult = runCatching {
+                val plan = com.tubeflow.app.fast.FastYouTubeExtractor.extract(
+                    cleanUrl,
+                    com.tubeflow.app.download.FormatPreset.FHD_1080
+                )
+                JSONObject().apply {
+                    put("callbackId", callbackId)
+                    put("ok", true)
+                    put("engine", "fast")
+                    put("url", cleanUrl)
+                    put("title", plan.title)
+                    put("channel", plan.channel)
+                    put("duration", plan.durationSec)
+                    put("thumbnail", plan.thumbnail)
+                    put("maxHeight", plan.maxHeight)
+                    put("availableHeights", JSONArray(plan.availableHeights))
+                }
+            }
+
+            if (fastResult.isSuccess) {
+                dispatchEvent("onVideoInfo", fastResult.getOrThrow().toString())
+                return@launch
+            }
+
+            // 2. Fallback to yt-dlp for cookie-only / restricted videos
             runCatching {
                 if (TubeFlowApp.engineState.value != TubeFlowApp.EngineState.READY) {
                     throw IllegalStateException("Engine is still warming up. Please try again in a few seconds.")
                 }
                 cookieStore.withTempCookieFile { cookieFile ->
-                    val req = YoutubeDLRequest(url.trim()).apply {
+                    val req = YoutubeDLRequest(cleanUrl).apply {
                         addOption("--no-playlist")
                         addOption("--socket-timeout", "15")
                         if (cookieFile != null) addOption("--cookies", cookieFile.absolutePath)
@@ -74,7 +101,8 @@ class TubeFlowBridge(
                     JSONObject().apply {
                         put("callbackId", callbackId)
                         put("ok", true)
-                        put("url", url.trim())
+                        put("engine", "ytdlp")
+                        put("url", cleanUrl)
                         put("title", info.title.orEmpty().ifBlank { "YouTube Video" })
                         put("channel", info.uploader.orEmpty())
                         put("duration", info.duration)
@@ -89,7 +117,7 @@ class TubeFlowBridge(
                 val payload = JSONObject().apply {
                     put("callbackId", callbackId)
                     put("ok", false)
-                    put("url", url.trim())
+                    put("url", cleanUrl)
                     put("error", err.message ?: "Could not fetch video details")
                 }
                 dispatchEvent("onVideoInfo", payload.toString())
@@ -107,6 +135,16 @@ class TubeFlowBridge(
             thumbnail = thumbnail,
             channel = channel
         )
+    }
+
+    @JavascriptInterface
+    fun pauseDownload(id: String) {
+        DownloadService.pause(activity, id)
+    }
+
+    @JavascriptInterface
+    fun resumeDownload(id: String) {
+        DownloadService.resume(activity, id)
     }
 
     @JavascriptInterface

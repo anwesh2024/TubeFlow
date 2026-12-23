@@ -72,6 +72,8 @@
       openBtn: 'চালান',
       shareBtn: 'শেয়ার',
       retryBtn: 'আবার চেষ্টা',
+      pauseBtn: 'বিরতি',
+      resumeBtn: 'চালু করুন',
       deleteBtn: 'মুছুন',
       watchBtn: 'দেখুন',
       engineReady: 'প্রস্তুত',
@@ -125,7 +127,7 @@
       langSub: 'Switch between Bengali and English',
       defaultQualTitle: 'Default Quality',
       defaultQualSub: 'Pre-selected when opening download sheet',
-      engineTitle: 'yt-dlp & FFmpeg Engine',
+      engineTitle: 'Hybrid Fast + yt-dlp Engine',
       updateEngineBtn: 'Update yt-dlp',
       navYouTube: 'YouTube',
       navFeed: 'Updates',
@@ -141,6 +143,8 @@
       openBtn: 'Play',
       shareBtn: 'Share',
       retryBtn: 'Retry',
+      pauseBtn: 'Pause',
+      resumeBtn: 'Resume',
       deleteBtn: 'Delete',
       watchBtn: 'Watch',
       engineReady: 'Ready',
@@ -344,7 +348,7 @@
 
   function renderDownloads() {
     const activeCount = state.downloads.filter((d) =>
-      ['QUEUED', 'FETCHING', 'DOWNLOADING', 'MERGING', 'SAVING'].includes(d.state)
+      ['QUEUED', 'FETCHING', 'DOWNLOADING', 'PAUSED', 'MERGING', 'SAVING'].includes(d.state)
     ).length;
     const badge = $('activeBadge');
     badge.textContent = activeCount;
@@ -352,7 +356,7 @@
 
     const list = state.downloads.filter((d) => {
       if (state.downloadFilter === 'active') {
-        return ['QUEUED', 'FETCHING', 'DOWNLOADING', 'MERGING', 'SAVING'].includes(d.state);
+        return ['QUEUED', 'FETCHING', 'DOWNLOADING', 'PAUSED', 'MERGING', 'SAVING'].includes(d.state);
       }
       if (state.downloadFilter === 'done') return d.state === 'COMPLETED';
       return true;
@@ -366,7 +370,9 @@
     $('downloadList').innerHTML = list.map((d) => {
       const pct = Math.max(0, Math.min(100, Number(d.progress || 0)));
       const isRunning = ['QUEUED', 'FETCHING', 'DOWNLOADING', 'MERGING', 'SAVING'].includes(d.state);
+      const isPaused = d.state === 'PAUSED';
       const badgeLabel = d.presetId.startsWith('mp3') ? d.presetId.toUpperCase().replace('_', ' ') : d.presetId.toUpperCase();
+      const engineBadge = d.engine === 'ytdlp' ? 'yt-dlp' : '⚡ Fast';
       const thumb = d.thumbnail || guessThumb(d.url);
       const metrics = [
         d.speed ? `⚡ ${d.speed}` : '',
@@ -375,8 +381,16 @@
       ].filter(Boolean).join('  •  ');
 
       let actions = '';
-      if (isRunning) {
+      if (isRunning && d.state !== 'MERGING' && d.state !== 'SAVING') {
+        actions = `
+          <button class="btn-ghost" data-act="pause" data-id="${d.id}">⏸ ${t('pauseBtn')}</button>
+          <button class="btn-ghost danger" data-act="cancel" data-id="${d.id}">${t('cancelBtn')}</button>`;
+      } else if (isRunning) {
         actions = `<button class="btn-ghost danger" data-act="cancel" data-id="${d.id}">${t('cancelBtn')}</button>`;
+      } else if (isPaused) {
+        actions = `
+          <button class="btn-primary" data-act="resume" data-id="${d.id}">▶ ${t('resumeBtn')}</button>
+          <button class="btn-ghost danger" data-act="cancel" data-id="${d.id}">${t('cancelBtn')}</button>`;
       } else if (d.state === 'COMPLETED') {
         actions = `
           <button class="btn-primary" data-act="open" data-id="${d.id}">${t('openBtn')}</button>
@@ -398,7 +412,10 @@
             <div class="dl-meta">
               <div class="dl-title">${escapeHtml(d.title)}</div>
               <div class="dl-sub-row">
-                <span class="stage-pill ${d.state}">${escapeHtml(d.stageLabel || d.state)}</span>
+                <div class="stage-group">
+                  <span class="stage-pill ${d.state}">${escapeHtml(d.stageLabel || d.state)}</span>
+                  <span class="engine-tag ${d.engine === 'ytdlp' ? 'ytdlp' : 'fast'}">${engineBadge}</span>
+                </div>
                 <span class="dl-percent">${pct.toFixed(pct >= 100 || pct === 0 ? 0 : 1)}%</span>
               </div>
             </div>
@@ -418,6 +435,8 @@
         const id = btn.dataset.id;
         const act = btn.dataset.act;
         if (!isNative) return handleMockAction(act, id);
+        if (act === 'pause') window.TubeFlowNative.pauseDownload(id);
+        if (act === 'resume') window.TubeFlowNative.resumeDownload(id);
         if (act === 'cancel') window.TubeFlowNative.cancelDownload(id);
         if (act === 'retry') window.TubeFlowNative.retryDownload(id);
         if (act === 'delete') window.TubeFlowNative.deleteDownload(id);
@@ -642,7 +661,7 @@
         if (data.ok) $('channelInput').value = '';
       } else if (eventName === 'onYtDlpUpdated') {
         if (data.ok && data.version) {
-          $('engineDetailText').textContent = `TubeFlow v1.0.3 • yt-dlp ${data.version}`;
+          $('engineDetailText').textContent = `TubeFlow v1.1.0 • yt-dlp ${data.version}`;
         }
         showToast(data.ok ? `yt-dlp: ${data.version || data.status}` : (data.error || 'Update failed'));
       }
@@ -795,7 +814,7 @@
         state.channels = init.channels || [];
         state.engineState = init.engineState || 'INITIALIZING';
         if (init.ytdlpVersion) {
-          $('engineDetailText').textContent = `TubeFlow v${init.appVersion || '1.0.3'} • yt-dlp ${init.ytdlpVersion}`;
+          $('engineDetailText').textContent = `TubeFlow v${init.appVersion || '1.1.0'} • yt-dlp ${init.ytdlpVersion}`;
         }
       } catch (_) {}
     } else {
