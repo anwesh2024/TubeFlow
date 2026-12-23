@@ -68,12 +68,12 @@ class TubeFlowApp : Application() {
             // Auto-check once every 12 hours (or immediately on fresh install since bundled yt-dlp is 2025.11.12)
             if (now - lastCheck < 12 * 60 * 60 * 1000L) return@launch
             runCatching {
-                YoutubeDL.getInstance().updateYoutubeDL(this@TubeFlowApp, YoutubeDL.UpdateChannel.NIGHTLY)
+                YoutubeDL.getInstance().updateYoutubeDL(this@TubeFlowApp, YoutubeDL.UpdateChannel.STABLE)
             }.onSuccess {
                 prefs.edit().putLong("last_ytdlp_update", now).apply()
             }.onFailure {
                 runCatching {
-                    YoutubeDL.getInstance().updateYoutubeDL(this@TubeFlowApp, YoutubeDL.UpdateChannel.STABLE)
+                    YoutubeDL.getInstance().updateYoutubeDL(this@TubeFlowApp, YoutubeDL.UpdateChannel.NIGHTLY)
                     prefs.edit().putLong("last_ytdlp_update", now).apply()
                 }
             }

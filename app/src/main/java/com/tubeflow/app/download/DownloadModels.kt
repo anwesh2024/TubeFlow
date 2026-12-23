@@ -150,7 +150,28 @@ object ProgressParser {
             return ParsedProgress(
                 percent = 98f,
                 stage = DownloadState.MERGING,
-                stageLabel = "Embedding thumbnail & tags"
+                stageLabel = "Embedding tags..."
+            )
+        }
+
+        if (text.contains("[jsc:", ignoreCase = true)) {
+            return ParsedProgress(
+                stage = DownloadState.FETCHING,
+                stageLabel = "Solving JS..."
+            )
+        }
+
+        if (text.contains("Got error:", ignoreCase = true) || text.contains("Retrying", ignoreCase = true)) {
+            return ParsedProgress(
+                stage = DownloadState.FETCHING,
+                stageLabel = "Retrying stream..."
+            )
+        }
+
+        if (text.startsWith("[youtube]", ignoreCase = true) && text.contains("Downloading", ignoreCase = true)) {
+            return ParsedProgress(
+                stage = DownloadState.FETCHING,
+                stageLabel = "Fetching formats..."
             )
         }
 

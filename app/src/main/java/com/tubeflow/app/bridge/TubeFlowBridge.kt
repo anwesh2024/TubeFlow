@@ -42,7 +42,8 @@ class TubeFlowBridge(
             put("channels", feedFetcher.getSavedChannels())
             put("engineState", TubeFlowApp.engineState.value.name)
             put("engineError", TubeFlowApp.engineError.value ?: "")
-            put("appVersion", "1.0.2")
+            put("ytdlpVersion", runCatching { YoutubeDL.getInstance().version(activity) ?: "" }.getOrDefault(""))
+            put("appVersion", "1.0.3")
         }
         return obj.toString()
     }
@@ -277,15 +278,17 @@ class TubeFlowBridge(
     fun updateYtDlp() {
         scope.launch(Dispatchers.IO) {
             runCatching {
-                YoutubeDL.getInstance().updateYoutubeDL(activity, YoutubeDL.UpdateChannel.NIGHTLY)
-            }.recoverCatching {
                 YoutubeDL.getInstance().updateYoutubeDL(activity, YoutubeDL.UpdateChannel.STABLE)
+            }.recoverCatching {
+                YoutubeDL.getInstance().updateYoutubeDL(activity, YoutubeDL.UpdateChannel.NIGHTLY)
             }.onSuccess { status ->
+                val ver = runCatching { YoutubeDL.getInstance().version(activity) ?: "" }.getOrDefault("")
                 dispatchEvent(
                     "onYtDlpUpdated",
                     JSONObject().apply {
                         put("ok", true)
                         put("status", status?.name ?: "ALREADY_UP_TO_DATE")
+                        put("version", ver)
                     }.toString()
                 )
             }.onFailure { err ->

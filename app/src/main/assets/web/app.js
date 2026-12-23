@@ -567,6 +567,28 @@
 
   // Native Event Bus called from Kotlin MainActivity
   window.__TubeFlow = {
+    handleBack() {
+      if (!$('qualityModal').classList.contains('hidden')) {
+        closeQualitySheet();
+        return 'handled';
+      }
+      if (!$('cookieModal').classList.contains('hidden')) {
+        closeCookieModal();
+        return 'handled';
+      }
+      if (state.activeTab !== 'youtube') {
+        switchTab('youtube');
+        return 'handled';
+      }
+      if (state.ytBrowserOpen) {
+        state.ytBrowserOpen = false;
+        $('ytOverlayBanner').classList.add('hidden');
+        nativeSetYt(false, '');
+        return 'handled';
+      }
+      return 'root';
+    },
+
     emit(eventName, rawPayload) {
       let data = {};
       try { data = typeof rawPayload === 'string' ? JSON.parse(rawPayload) : rawPayload; } catch (_) {}
@@ -608,6 +630,8 @@
         showToast(state.lang === 'bn'
           ? 'Google লগইন ব্লক হলে Settings থেকে কুকি যুক্ত করুন'
           : 'If Google blocks login, import cookies in Settings');
+      } else if (eventName === 'onBackExitHint') {
+        showToast(state.lang === 'bn' ? 'বের হতে আবার ব্যাক চাপুন' : 'Press back again to exit');
       } else if (eventName === 'onFeedsLoaded') {
         state.accountSynced = !!data.accountSynced;
         state.channels = data.channels || state.channels;
@@ -617,7 +641,10 @@
         showToast(data.ok ? (state.lang === 'bn' ? 'চ্যানেল যোগ হয়েছে!' : 'Channel added!') : (data.error || 'Error'));
         if (data.ok) $('channelInput').value = '';
       } else if (eventName === 'onYtDlpUpdated') {
-        showToast(data.ok ? `yt-dlp: ${data.status}` : (data.error || 'Update failed'));
+        if (data.ok && data.version) {
+          $('engineDetailText').textContent = `TubeFlow v1.0.3 • yt-dlp ${data.version}`;
+        }
+        showToast(data.ok ? `yt-dlp: ${data.version || data.status}` : (data.error || 'Update failed'));
       }
     }
   };
@@ -767,6 +794,9 @@
         state.downloads = init.downloads || [];
         state.channels = init.channels || [];
         state.engineState = init.engineState || 'INITIALIZING';
+        if (init.ytdlpVersion) {
+          $('engineDetailText').textContent = `TubeFlow v${init.appVersion || '1.0.3'} • yt-dlp ${init.ytdlpVersion}`;
+        }
       } catch (_) {}
     } else {
       seedBrowserPreview();

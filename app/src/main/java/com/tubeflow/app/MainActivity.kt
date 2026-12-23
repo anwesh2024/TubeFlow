@@ -399,16 +399,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var lastBackPressMs: Long = 0L
+
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (customView != null) {
                     ytWebView.webChromeClient?.onHideCustomView()
-                } else if (isYtLayerVisible && ytWebView.canGoBack()) {
+                    return
+                }
+                if (isYtLayerVisible && !isOverlayOpen && ytWebView.canGoBack()) {
                     ytWebView.goBack()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+                    return
+                }
+                appWebView.evaluateJavascript(
+                    "(window.__TubeFlow && window.__TubeFlow.handleBack) ? window.__TubeFlow.handleBack() : 'root';"
+                ) { rawResult ->
+                    val action = rawResult?.trim('"').orEmpty()
+                    if (action == "handled") {
+                        return@evaluateJavascript
+                    }
+                    if (isYtLayerVisible && ytWebView.canGoBack()) {
+                        ytWebView.goBack()
+                        return@evaluateJavascript
+                    }
+                    val now = System.currentTimeMillis()
+                    if (now - lastBackPressMs < 2_000L) {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    } else {
+                        lastBackPressMs = now
+                        emitToWeb("onBackExitHint", "{}")
+                    }
                 }
             }
         })
