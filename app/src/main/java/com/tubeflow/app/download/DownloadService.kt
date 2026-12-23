@@ -59,6 +59,10 @@ class DownloadService : Service() {
     private val pausedIds = ConcurrentHashMap.newKeySet<String>()
     private val cancelledIds = ConcurrentHashMap.newKeySet<String>()
     private val fastPlans = ConcurrentHashMap<String, FastMediaPlan>()
+    private val queuedOrder = CopyOnWriteArrayList<String>()
+    private val resumeFlags = ConcurrentHashMap<String, Boolean>()
+    private val lastNotifMs = ConcurrentHashMap<String, Long>()
+    private val queueLock = Any()
 
     override fun onCreate() {
         super.onCreate()
@@ -92,9 +96,15 @@ class DownloadService : Service() {
                         engine = "fast"
                     )
                     tasks.add(0, task)
-                    persistAndEmit(this, task)
-                    ensureForeground("Starting download...", 0, indeterminate = true, taskId = task.id)
-                    launchDownload(task, isResume = false)
+                    synchronized(queueLock) {
+                        resumeFlags.remove(task.id)
+                        queuedOrder.add(task.id)
+                    }
+                    persistAndEmit(this, task, forceSave = true)
+                    if (activeJobs.isEmpty()) {
+                        ensureForeground(task.title, 0, indeterminate = true, taskId = task.id)
+                    }
+                    drainQueue()
                 }
             }
 
@@ -110,11 +120,19 @@ class DownloadService : Service() {
                     pausedIds.remove(id)
                     cancelledIds.remove(id)
                     task.errorMessage = ""
-                    task.state = DownloadState.FETCHING
-                    task.stageLabel = "Resuming..."
-                    persistAndEmit(this, task)
-                    ensureForeground(task.title, task.progress.toInt(), indeterminate = false, taskId = id)
-                    launchDownload(task, isResume = true)
+                    task.state = DownloadState.QUEUED
+                    task.stageLabel = "Queued"
+                    synchronized(queueLock) {
+                        queuedOrder.remove(id)
+                        resumeFlags[id] = true
+                        // Prioritize manually resumed tasks at the front of the queue
+                        queuedOrder.add(0, id)
+                    }
+                    persistAndEmit(this, task, forceSave = true)
+                    if (activeJobs.isEmpty()) {
+                        ensureForeground(task.title, task.progress.toInt(), indeterminate = false, taskId = id)
+                    }
+                    drainQueue()
                 }
             }
 
@@ -132,11 +150,18 @@ class DownloadService : Service() {
                     task.downloadedSize = ""
                     task.eta = ""
                     task.errorMessage = ""
-                    task.stageLabel = "Retrying..."
+                    task.stageLabel = "Queued"
                     task.engine = "fast"
-                    persistAndEmit(this, task)
-                    ensureForeground(task.title, 0, indeterminate = true, taskId = id)
-                    launchDownload(task, isResume = false)
+                    synchronized(queueLock) {
+                        queuedOrder.remove(id)
+                        resumeFlags[id] = false
+                        queuedOrder.add(0, id)
+                    }
+                    persistAndEmit(this, task, forceSave = true)
+                    if (activeJobs.isEmpty()) {
+                        ensureForeground(task.title, 0, indeterminate = true, taskId = id)
+                    }
+                    drainQueue()
                 }
             }
 
@@ -144,13 +169,67 @@ class DownloadService : Service() {
                 val id = intent.getStringExtra(EXTRA_TASK_ID).orEmpty()
                 cancelTask(id)
             }
+
+            ACTION_UPDATE_LIMIT -> {
+                drainQueue()
+                maybeStopForeground()
+            }
         }
         return START_NOT_STICKY
+    }
+
+    private fun drainQueue() {
+        val max = getMaxConcurrent(this)
+        val toStart = mutableListOf<Pair<DownloadTask, Boolean>>()
+
+        synchronized(queueLock) {
+            while (activeJobs.size + toStart.size < max && queuedOrder.isNotEmpty()) {
+                val nextId = queuedOrder.removeAt(0)
+                val task = tasks.firstOrNull { it.id == nextId } ?: continue
+                if (activeJobs.containsKey(nextId) || pausedIds.contains(nextId) || cancelledIds.contains(nextId)) {
+                    resumeFlags.remove(nextId)
+                    continue
+                }
+                val isResume = resumeFlags.remove(nextId) ?: false
+                toStart.add(task to isResume)
+            }
+            // Update readable queue position labels for remaining queued items
+            queuedOrder.forEachIndexed { idx, qid ->
+                tasks.firstOrNull { it.id == qid }?.let { qt ->
+                    if (qt.state == DownloadState.QUEUED) {
+                        val label = "Queued #${idx + 1}"
+                        if (qt.stageLabel != label) {
+                            qt.stageLabel = label
+                            _updates.tryEmit(qt.toJson())
+                        }
+                    }
+                }
+            }
+            syncPendingQueueFlag()
+        }
+
+        for ((task, isResume) in toStart) {
+            task.state = DownloadState.FETCHING
+            task.stageLabel = if (isResume) "Resuming..." else "Fast fetch..."
+            persistAndEmit(this, task, forceSave = true)
+            ensureForeground(task.title, task.progress.toInt(), indeterminate = !isResume, taskId = task.id)
+            launchDownload(task, isResume)
+        }
+    }
+
+    private fun syncPendingQueueFlag() {
+        hasQueuedPending = queuedOrder.isNotEmpty()
     }
 
     private fun pauseTask(id: String) {
         if (id.isBlank()) return
         pausedIds.add(id)
+        val wasQueued = synchronized(queueLock) {
+            resumeFlags.remove(id)
+            val removed = queuedOrder.remove(id)
+            syncPendingQueueFlag()
+            removed
+        }
         val pid = activeProcessIds.remove(id)
         if (pid != null) runCatching { YoutubeDL.getInstance().destroyProcessById(pid) }
         tasks.firstOrNull { it.id == id }?.let { task ->
@@ -158,8 +237,13 @@ class DownloadService : Service() {
             task.speed = ""
             task.eta = ""
             task.stageLabel = "Paused"
-            persistAndEmit(this, task)
-            showPausedNotification(task)
+            persistAndEmit(this, task, forceSave = true)
+            if (!wasQueued) showPausedNotification(task)
+        }
+        // If a running slot was paused, immediately let the next queued download start
+        if (!wasQueued && !activeJobs.containsKey(id)) {
+            drainQueue()
+            maybeStopForeground()
         }
     }
 
@@ -167,6 +251,12 @@ class DownloadService : Service() {
         cancelledIds.add(id)
         pausedIds.remove(id)
         fastPlans.remove(id)
+        lastNotifMs.remove(id)
+        synchronized(queueLock) {
+            resumeFlags.remove(id)
+            queuedOrder.remove(id)
+            syncPendingQueueFlag()
+        }
         val pid = activeProcessIds.remove(id)
         if (pid != null) runCatching { YoutubeDL.getInstance().destroyProcessById(pid) }
         runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
@@ -177,8 +267,9 @@ class DownloadService : Service() {
             task.speed = ""
             task.eta = ""
             task.stageLabel = "Cancelled"
-            persistAndEmit(this, task)
+            persistAndEmit(this, task, forceSave = true)
         }
+        drainQueue()
         maybeStopForeground()
     }
 
@@ -254,7 +345,7 @@ class DownloadService : Service() {
                 task.savedUri = saved.uri.toString()
                 task.savedPath = saved.displayPath
                 task.stageLabel = "Completed"
-                persistAndEmit(this@DownloadService, task)
+                persistAndEmit(this@DownloadService, task, forceSave = true)
                 showCompletedNotification(task)
             } catch (_: PauseSignal) {
                 keepStagingForPause = true
@@ -262,7 +353,7 @@ class DownloadService : Service() {
                 task.speed = ""
                 task.eta = ""
                 task.stageLabel = "Paused"
-                persistAndEmit(this@DownloadService, task)
+                persistAndEmit(this@DownloadService, task, forceSave = true)
                 showPausedNotification(task)
             } catch (_: CancelSignal) {
                 fastPlans.remove(task.id)
@@ -270,7 +361,7 @@ class DownloadService : Service() {
                 task.speed = ""
                 task.eta = ""
                 task.stageLabel = "Cancelled"
-                persistAndEmit(this@DownloadService, task)
+                persistAndEmit(this@DownloadService, task, forceSave = true)
             } catch (e: Exception) {
                 if (pausedIds.contains(task.id)) {
                     keepStagingForPause = true
@@ -288,13 +379,15 @@ class DownloadService : Service() {
                 }
                 task.speed = ""
                 task.eta = ""
-                persistAndEmit(this@DownloadService, task)
+                persistAndEmit(this@DownloadService, task, forceSave = true)
             } finally {
                 activeProcessIds.remove(task.id)
+                lastNotifMs.remove(task.id)
                 if (!keepStagingForPause) {
                     runCatching { stagingDir.deleteRecursively() }
                 }
                 activeJobs.remove(task.id)
+                drainQueue()
                 maybeStopForeground()
             }
         }
@@ -460,7 +553,12 @@ class DownloadService : Service() {
                     ProgressParser.formatEta(secs)
                 } else ""
                 persistAndEmit(this, task)
-                updateNotification(task)
+                val nowMs = System.currentTimeMillis()
+                val prevNotif = lastNotifMs[task.id] ?: 0L
+                if (nowMs - prevNotif >= 1_000L) {
+                    lastNotifMs[task.id] = nowMs
+                    updateNotification(task)
+                }
             }
         )
     }
@@ -743,7 +841,11 @@ class DownloadService : Service() {
     }
 
     private fun maybeStopForeground() {
-        if (activeJobs.isEmpty()) {
+        val noPending = synchronized(queueLock) {
+            syncPendingQueueFlag()
+            queuedOrder.isEmpty()
+        }
+        if (activeJobs.isEmpty() && noPending) {
             releaseWakeLock()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -777,6 +879,7 @@ class DownloadService : Service() {
         const val ACTION_RESUME = "com.tubeflow.action.RESUME"
         const val ACTION_CANCEL = "com.tubeflow.action.CANCEL"
         const val ACTION_RETRY = "com.tubeflow.action.RETRY"
+        const val ACTION_UPDATE_LIMIT = "com.tubeflow.action.UPDATE_LIMIT"
         const val EXTRA_URL = "extra_url"
         const val EXTRA_PRESET = "extra_preset"
         const val EXTRA_TITLE = "extra_title"
@@ -786,12 +889,17 @@ class DownloadService : Service() {
 
         private const val NOTIF_ID = 1001
         private const val HISTORY_FILE = "downloads_history.json"
+        private const val HISTORY_SAVE_INTERVAL_MS = 2_500L
 
         private val tasks = CopyOnWriteArrayList<DownloadTask>()
         @Volatile
         private var historyLoaded = false
+        @Volatile
+        private var hasQueuedPending = false
+        @Volatile
+        private var lastHistorySaveMs = 0L
 
-        private val _updates = MutableSharedFlow<JSONObject>(extraBufferCapacity = 64)
+        private val _updates = MutableSharedFlow<JSONObject>(extraBufferCapacity = 128)
         val updates: SharedFlow<JSONObject> = _updates
 
         fun loadHistoryIfNeeded(context: Context) {
@@ -833,9 +941,13 @@ class DownloadService : Service() {
 
         fun getTaskById(id: String): DownloadTask? = tasks.firstOrNull { it.id == id }
 
-        private fun persistAndEmit(context: Context, task: DownloadTask) {
+        private fun persistAndEmit(context: Context, task: DownloadTask, forceSave: Boolean = false) {
             _updates.tryEmit(task.toJson())
-            saveHistory(context)
+            val now = System.currentTimeMillis()
+            if (forceSave || now - lastHistorySaveMs >= HISTORY_SAVE_INTERVAL_MS) {
+                lastHistorySaveMs = now
+                saveHistory(context)
+            }
         }
 
         private fun saveHistory(context: Context) {
@@ -929,6 +1041,22 @@ class DownloadService : Service() {
                 putExtra(EXTRA_TASK_ID, id)
             }
             startCompat(context, intent)
+        }
+
+        fun getMaxConcurrent(context: Context): Int {
+            return context.getSharedPreferences("tubeflow_settings", Context.MODE_PRIVATE)
+                .getInt("maxConcurrent", 2)
+                .coerceIn(1, 4)
+        }
+
+        fun hasQueuedTasks(): Boolean = hasQueuedPending
+
+        fun notifyLimitChanged(context: Context) {
+            if (!hasQueuedPending) return
+            val intent = Intent(context, DownloadService::class.java).apply {
+                action = ACTION_UPDATE_LIMIT
+            }
+            runCatching { context.startService(intent) }
         }
 
         private fun startCompat(context: Context, intent: Intent) {

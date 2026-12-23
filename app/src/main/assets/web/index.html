@@ -119,6 +119,19 @@
         </div>
       </div>
 
+      <div class="concurrency-bar" id="concurrencyBar">
+        <div class="concurrency-meta">
+          <span class="concurrency-label" data-i18n="concurrentShortLabel">একসাথে ডাউনলোড</span>
+          <span class="concurrency-summary" id="concurrentSummary"></span>
+        </div>
+        <div class="limit-pills" id="limitPills">
+          <button class="limit-pill" data-limit="1" type="button">1</button>
+          <button class="limit-pill active" data-limit="2" type="button">2</button>
+          <button class="limit-pill" data-limit="3" type="button">3</button>
+          <button class="limit-pill" data-limit="4" type="button">4</button>
+        </div>
+      </div>
+
       <div class="download-list" id="downloadList">
         <div class="empty-state" data-i18n="emptyDownloads">এখনো কোনো ডাউনলোড শুরু হয়নি।</div>
       </div>
@@ -195,6 +208,21 @@
             <option value="mp3_192">MP3 (192 kbps)</option>
           </select>
         </div>
+
+        <div class="divider"></div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-title" data-i18n="concurrentTitle">একসাথে সর্বোচ্চ ডাউনলোড</div>
+            <div class="setting-sub" data-i18n="concurrentSub">বাকি ফাইলগুলো অটো কিউতে অপেক্ষা করবে</div>
+          </div>
+          <select id="maxConcurrentSelect" class="select-input">
+            <option value="1">1</option>
+            <option value="2" selected>2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select>
+        </div>
       </div>
 
       <!-- Engine Update -->
@@ -205,7 +233,7 @@
           </div>
           <div class="setting-info">
             <div class="setting-title" data-i18n="engineTitle">yt-dlp ও FFmpeg ইঞ্জিন</div>
-            <div class="setting-sub" id="engineDetailText">TubeFlow v1.2.0</div>
+            <div class="setting-sub" id="engineDetailText">TubeFlow v1.3.0</div>
           </div>
         </div>
         <button class="btn-ghost full" id="updateEngineBtn" type="button" data-i18n="updateEngineBtn">yt-dlp আপডেট করুন</button>

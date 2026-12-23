@@ -43,7 +43,7 @@ class TubeFlowBridge(
             put("engineState", TubeFlowApp.engineState.value.name)
             put("engineError", TubeFlowApp.engineError.value ?: "")
             put("ytdlpVersion", runCatching { YoutubeDL.getInstance().version(activity) ?: "" }.getOrDefault(""))
-            put("appVersion", "1.2.0")
+            put("appVersion", "1.3.0")
         }
         return obj.toString()
     }
@@ -352,11 +352,17 @@ class TubeFlowBridge(
     fun saveSettings(jsonStr: String) {
         runCatching {
             val obj = JSONObject(jsonStr)
+            val oldLimit = prefs.getInt("maxConcurrent", 2).coerceIn(1, 4)
+            val newLimit = obj.optInt("maxConcurrent", oldLimit).coerceIn(1, 4)
             prefs.edit()
                 .putString("lang", obj.optString("lang", "bn"))
                 .putString("defaultQuality", obj.optString("defaultQuality", "1080p"))
                 .putBoolean("wifiOnly", obj.optBoolean("wifiOnly", false))
+                .putInt("maxConcurrent", newLimit)
                 .apply()
+            if (newLimit != oldLimit) {
+                DownloadService.notifyLimitChanged(activity)
+            }
         }
     }
 
@@ -364,5 +370,6 @@ class TubeFlowBridge(
         put("lang", prefs.getString("lang", "bn"))
         put("defaultQuality", prefs.getString("defaultQuality", "1080p"))
         put("wifiOnly", prefs.getBoolean("wifiOnly", false))
+        put("maxConcurrent", prefs.getInt("maxConcurrent", 2).coerceIn(1, 4))
     }
 }

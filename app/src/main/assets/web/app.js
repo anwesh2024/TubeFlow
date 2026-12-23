@@ -56,6 +56,11 @@
       langSub: 'বাংলা এবং English এর মধ্যে পরিবর্তন করুন',
       defaultQualTitle: 'ডিফল্ট কোয়ালিটি',
       defaultQualSub: 'ডাউনলোড শুরুতে প্রি-সিলেক্টেড থাকবে',
+      concurrentShortLabel: 'একসাথে ডাউনলোড',
+      concurrentTitle: 'একসাথে সর্বোচ্চ ডাউনলোড',
+      concurrentSub: 'বাকি ফাইলগুলো অটো কিউতে অপেক্ষা করবে',
+      runningWord: 'চলমান',
+      queuedWord: 'অপেক্ষায়',
       engineTitle: 'yt-dlp ও FFmpeg ইঞ্জিন',
       updateEngineBtn: 'yt-dlp আপডেট করুন',
       navYouTube: 'YouTube',
@@ -127,6 +132,11 @@
       langSub: 'Switch between Bengali and English',
       defaultQualTitle: 'Default Quality',
       defaultQualSub: 'Pre-selected when opening download sheet',
+      concurrentShortLabel: 'Simultaneous',
+      concurrentTitle: 'Max Simultaneous Downloads',
+      concurrentSub: 'Extra files wait automatically in queue',
+      runningWord: 'active',
+      queuedWord: 'queued',
       engineTitle: 'Hybrid Fast + yt-dlp Engine',
       updateEngineBtn: 'Update yt-dlp',
       navYouTube: 'YouTube',
@@ -161,6 +171,7 @@
   const state = {
     lang: 'bn',
     defaultQuality: '1080p',
+    maxConcurrent: 2,
     activeTab: 'youtube',
     ytBrowserOpen: false,
     downloadFilter: 'all',
@@ -390,42 +401,159 @@
     setOverlay(false);
   }
 
-  function renderDownloads() {
-    const activeCount = state.downloads.filter((d) =>
-      ['QUEUED', 'FETCHING', 'DOWNLOADING', 'PAUSED', 'MERGING', 'SAVING'].includes(d.state)
-    ).length;
-    const badge = $('activeBadge');
-    badge.textContent = activeCount;
-    badge.classList.toggle('hidden', activeCount === 0);
+  let lastListSig = '';
+  const cardMap = new Map();
+  const dirtyDownloadIds = new Set();
+  let patchRafPending = false;
+  let forceFullDownloadRender = false;
 
-    const list = state.downloads.filter((d) => {
+  function computeMetrics(d) {
+    const sizeMetric = (d.downloadedSize && d.totalSize && d.state !== 'COMPLETED')
+      ? `📦 ${d.downloadedSize} / ${d.totalSize}`
+      : (d.totalSize ? `📦 ${d.totalSize}` : (d.downloadedSize ? `📦 ${d.downloadedSize}` : ''));
+    return [
+      d.speed ? `⚡ ${d.speed}` : '',
+      sizeMetric,
+      d.eta ? `⏱ ETA ${d.eta}` : ''
+    ].filter(Boolean).join('  •  ');
+  }
+
+  function renderConcurrencyControls() {
+    const runningCount = state.downloads.filter((d) =>
+      ['FETCHING', 'DOWNLOADING', 'MERGING', 'SAVING'].includes(d.state)
+    ).length;
+    const queuedCount = state.downloads.filter((d) => d.state === 'QUEUED').length;
+    const activeCount = runningCount + queuedCount + state.downloads.filter((d) => d.state === 'PAUSED').length;
+
+    const badge = $('activeBadge');
+    if (badge) {
+      badge.textContent = activeCount;
+      badge.classList.toggle('hidden', activeCount === 0);
+    }
+
+    const summary = $('concurrentSummary');
+    if (summary) {
+      if (runningCount === 0 && queuedCount === 0) {
+        summary.textContent = `Max ${state.maxConcurrent}`;
+      } else {
+        const parts = [`${runningCount} ${t('runningWord')}`];
+        if (queuedCount > 0) parts.push(`${queuedCount} ${t('queuedWord')}`);
+        summary.textContent = parts.join(' • ');
+      }
+    }
+
+    document.querySelectorAll('.limit-pill[data-limit]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.limit) === Number(state.maxConcurrent));
+    });
+    const sel = $('maxConcurrentSelect');
+    if (sel && String(sel.value) !== String(state.maxConcurrent)) {
+      sel.value = String(state.maxConcurrent);
+    }
+  }
+
+  function scheduleDownloadUpdate(taskId = null) {
+    if (taskId) dirtyDownloadIds.add(taskId);
+    else forceFullDownloadRender = true;
+    if (patchRafPending) return;
+    patchRafPending = true;
+    requestAnimationFrame(() => {
+      patchRafPending = false;
+      flushDownloadUpdates();
+    });
+  }
+
+  function getFilteredDownloads() {
+    return state.downloads.filter((d) => {
       if (state.downloadFilter === 'active') {
         return ['QUEUED', 'FETCHING', 'DOWNLOADING', 'PAUSED', 'MERGING', 'SAVING'].includes(d.state);
       }
       if (state.downloadFilter === 'done') return d.state === 'COMPLETED';
       return true;
     });
+  }
 
-    if (list.length === 0) {
-      $('downloadList').innerHTML = `<div class="empty-state">${t('emptyDownloads')}</div>`;
+  function patchCardInPlace(card, d) {
+    const pct = Math.max(0, Math.min(100, Number(d.progress || 0)));
+    const pctText = `${pct.toFixed(pct >= 100 || pct === 0 ? 0 : 1)}%`;
+
+    const titleEl = card.querySelector('.dl-title');
+    if (titleEl && titleEl.textContent !== (d.title || '')) titleEl.textContent = d.title || '';
+
+    const stageEl = card.querySelector('.stage-pill');
+    const nextStage = d.stageLabel || d.state;
+    if (stageEl && stageEl.textContent !== nextStage) stageEl.textContent = nextStage;
+
+    const pctEl = card.querySelector('.dl-percent');
+    if (pctEl && pctEl.textContent !== pctText) pctEl.textContent = pctText;
+
+    const fillEl = card.querySelector('.progress-fill');
+    if (fillEl) fillEl.style.width = `${pct}%`;
+
+    const metrics = computeMetrics(d);
+    let metricsEl = card.querySelector('.dl-metrics');
+    if (metrics) {
+      if (!metricsEl) {
+        metricsEl = document.createElement('div');
+        metricsEl.className = 'dl-metrics';
+        const span = document.createElement('span');
+        metricsEl.appendChild(span);
+        const actionsEl = card.querySelector('.dl-actions');
+        card.insertBefore(metricsEl, actionsEl);
+      }
+      const span = metricsEl.firstElementChild;
+      if (span && span.textContent !== metrics) span.textContent = metrics;
+    } else if (metricsEl) {
+      metricsEl.remove();
+    }
+  }
+
+  function flushDownloadUpdates() {
+    renderConcurrencyControls();
+
+    const list = getFilteredDownloads();
+    const sig = `${state.lang}|${state.downloadFilter}|` + list.map((d) => `${d.id}:${d.state}:${d.engine || 'fast'}`).join(',');
+
+    if (!forceFullDownloadRender && sig === lastListSig) {
+      // Fast path: update only dirty cards in place (zero innerHTML, zero scroll jank!)
+      dirtyDownloadIds.forEach((id) => {
+        const card = cardMap.get(id);
+        if (!card) return;
+        const item = state.downloads.find((x) => x.id === id);
+        if (item) patchCardInPlace(card, item);
+      });
+      dirtyDownloadIds.clear();
       return;
     }
 
-    $('downloadList').innerHTML = list.map((d) => {
+    forceFullDownloadRender = false;
+    dirtyDownloadIds.clear();
+    lastListSig = sig;
+    renderDownloadsFull(list);
+  }
+
+  function renderDownloads() {
+    renderConcurrencyControls();
+    const list = getFilteredDownloads();
+    lastListSig = `${state.lang}|${state.downloadFilter}|` + list.map((d) => `${d.id}:${d.state}:${d.engine || 'fast'}`).join(',');
+    renderDownloadsFull(list);
+  }
+
+  function renderDownloadsFull(list) {
+    cardMap.clear();
+    const container = $('downloadList');
+    if (list.length === 0) {
+      container.innerHTML = `<div class="empty-state">${t('emptyDownloads')}</div>`;
+      return;
+    }
+
+    container.innerHTML = list.map((d) => {
       const pct = Math.max(0, Math.min(100, Number(d.progress || 0)));
       const isRunning = ['QUEUED', 'FETCHING', 'DOWNLOADING', 'MERGING', 'SAVING'].includes(d.state);
       const isPaused = d.state === 'PAUSED';
       const badgeLabel = d.presetId.startsWith('mp3') ? d.presetId.toUpperCase().replace('_', ' ') : d.presetId.toUpperCase();
       const engineBadge = d.engine === 'ytdlp' ? 'yt-dlp' : '⚡ Fast';
       const thumb = d.thumbnail || guessThumb(d.url);
-      const sizeMetric = (d.downloadedSize && d.totalSize && d.state !== 'COMPLETED')
-        ? `📦 ${d.downloadedSize} / ${d.totalSize}`
-        : (d.totalSize ? `📦 ${d.totalSize}` : (d.downloadedSize ? `📦 ${d.downloadedSize}` : ''));
-      const metrics = [
-        d.speed ? `⚡ ${d.speed}` : '',
-        sizeMetric,
-        d.eta ? `⏱ ETA ${d.eta}` : ''
-      ].filter(Boolean).join('  •  ');
+      const metrics = computeMetrics(d);
 
       let actions = '';
       if (isRunning && d.state !== 'MERGING' && d.state !== 'SAVING') {
@@ -453,7 +581,7 @@
         <article class="dl-card state-${d.state}" data-id="${d.id}">
           <div class="dl-top">
             <div class="dl-thumb-wrap">
-              <img src="${escapeHtml(thumb)}" alt="" onerror="this.style.opacity=0.2" />
+              <img src="${escapeHtml(thumb)}" alt="" loading="lazy" decoding="async" onerror="this.style.opacity=0.2" />
               <span class="format-badge">${escapeHtml(badgeLabel)}</span>
             </div>
             <div class="dl-meta">
@@ -477,19 +605,8 @@
         </article>`;
     }).join('');
 
-    $('downloadList').querySelectorAll('button[data-act]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.id;
-        const act = btn.dataset.act;
-        if (!isNative) return handleMockAction(act, id);
-        if (act === 'pause') window.TubeFlowNative.pauseDownload(id);
-        if (act === 'resume') window.TubeFlowNative.resumeDownload(id);
-        if (act === 'cancel') window.TubeFlowNative.cancelDownload(id);
-        if (act === 'retry') window.TubeFlowNative.retryDownload(id);
-        if (act === 'delete') window.TubeFlowNative.deleteDownload(id);
-        if (act === 'open') window.TubeFlowNative.openDownloadedFile(id);
-        if (act === 'share') window.TubeFlowNative.shareDownloadedFile(id);
-      });
+    container.querySelectorAll('.dl-card[data-id]').forEach((el) => {
+      cardMap.set(el.dataset.id, el);
     });
   }
 
@@ -543,9 +660,20 @@
     if (isNative) {
       window.TubeFlowNative.saveSettings(JSON.stringify({
         lang: state.lang,
-        defaultQuality: state.defaultQuality
+        defaultQuality: state.defaultQuality,
+        maxConcurrent: state.maxConcurrent
       }));
     }
+  }
+
+  function setMaxConcurrent(val) {
+    const num = Math.max(1, Math.min(4, Number(val) || 2));
+    state.maxConcurrent = num;
+    saveSettings();
+    renderConcurrencyControls();
+    showToast(state.lang === 'bn'
+      ? `একসাথে সর্বোচ্চ ${num}টি ডাউনলোড চালু থাকবে`
+      : `Up to ${num} simultaneous download${num > 1 ? 's' : ''}`);
   }
 
   function showToast(msg) {
@@ -569,6 +697,7 @@
 
   // Browser preview mock data ONLY when not running inside the Android APK
   function seedBrowserPreview() {
+    state.maxConcurrent = 2;
     state.storage = { label: 'SD Card (A1B2-C3D4) / Movies / TubeFlow', isCustom: true, isSdCard: true };
     state.downloads = [
       {
@@ -579,25 +708,53 @@
         thumbnail: 'https://i.ytimg.com/vi/LXb3EKWsInQ/hqdefault.jpg',
         state: 'DOWNLOADING',
         progress: 68.4,
-        speed: '1.2 MB/s',
+        speed: '746 KB/s',
         downloadedSize: '234.0 MB',
         totalSize: '342.1 MB',
-        eta: '01:30',
-        stageLabel: 'Downloading'
+        eta: '02:28',
+        stageLabel: 'Downloading video'
       },
       {
         id: 'demo2',
         url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
-        presetId: '1080p',
+        presetId: '720p',
         title: 'Big Buck Bunny 60fps — Blender Studio',
         thumbnail: 'https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg',
-        state: 'MERGING',
-        progress: 96,
-        speed: '',
-        downloadedSize: '113.7 MB',
+        state: 'DOWNLOADING',
+        progress: 42.1,
+        speed: '683 KB/s',
+        downloadedSize: '49.8 MB',
         totalSize: '118.4 MB',
+        eta: '01:43',
+        stageLabel: 'Downloading video'
+      },
+      {
+        id: 'demo_q1',
+        url: 'https://www.youtube.com/watch?v=YE7VzlLtp-4',
+        presetId: '1080p',
+        title: 'Queued Video #1 — Starts automatically',
+        thumbnail: 'https://i.ytimg.com/vi/YE7VzlLtp-4/hqdefault.jpg',
+        state: 'QUEUED',
+        progress: 0,
+        speed: '',
+        downloadedSize: '',
+        totalSize: '',
         eta: '',
-        stageLabel: 'Merging with FFmpeg'
+        stageLabel: 'Queued #1'
+      },
+      {
+        id: 'demo_q2',
+        url: 'https://www.youtube.com/watch?v=eRsGyueVLvQ',
+        presetId: '720p',
+        title: 'Queued Video #2 — Waiting in line',
+        thumbnail: 'https://i.ytimg.com/vi/eRsGyueVLvQ/hqdefault.jpg',
+        state: 'QUEUED',
+        progress: 0,
+        speed: '',
+        downloadedSize: '',
+        totalSize: '',
+        eta: '',
+        stageLabel: 'Queued #2'
       },
       {
         id: 'demo3',
@@ -668,10 +825,10 @@
         const idx = state.downloads.findIndex((d) => d.id === data.id);
         if (idx >= 0) state.downloads[idx] = data;
         else state.downloads.unshift(data);
-        renderDownloads();
+        scheduleDownloadUpdate(data.id);
       } else if (eventName === 'onDownloadsRefresh') {
         state.downloads = Array.isArray(data) ? data : [];
-        renderDownloads();
+        scheduleDownloadUpdate(null);
       } else if (eventName === 'onStoragePicked') {
         state.storage = data;
         renderStorageAndAccount();
@@ -710,7 +867,7 @@
         if (data.ok) $('channelInput').value = '';
       } else if (eventName === 'onYtDlpUpdated') {
         if (data.ok && data.version) {
-          $('engineDetailText').textContent = `TubeFlow v1.2.0 • yt-dlp ${data.version}`;
+          $('engineDetailText').textContent = `TubeFlow v1.3.0 • yt-dlp ${data.version}`;
         }
         showToast(data.ok ? `yt-dlp: ${data.version || data.status}` : (data.error || 'Update failed'));
       }
@@ -720,6 +877,28 @@
   function bindEvents() {
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    $('downloadList').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const act = btn.dataset.act;
+      if (!isNative) return handleMockAction(act, id);
+      if (act === 'pause') window.TubeFlowNative.pauseDownload(id);
+      if (act === 'resume') window.TubeFlowNative.resumeDownload(id);
+      if (act === 'cancel') window.TubeFlowNative.cancelDownload(id);
+      if (act === 'retry') window.TubeFlowNative.retryDownload(id);
+      if (act === 'delete') window.TubeFlowNative.deleteDownload(id);
+      if (act === 'open') window.TubeFlowNative.openDownloadedFile(id);
+      if (act === 'share') window.TubeFlowNative.shareDownloadedFile(id);
+    });
+
+    document.querySelectorAll('.limit-pill[data-limit]').forEach((btn) => {
+      btn.addEventListener('click', () => setMaxConcurrent(btn.dataset.limit));
+    });
+    $('maxConcurrentSelect').addEventListener('change', (e) => {
+      setMaxConcurrent(e.target.value);
     });
 
     $('langToggle').addEventListener('click', () => {
@@ -858,19 +1037,21 @@
         const init = JSON.parse(window.TubeFlowNative.getInitialState());
         state.lang = init.settings?.lang || 'bn';
         state.defaultQuality = init.settings?.defaultQuality || '1080p';
+        state.maxConcurrent = Math.max(1, Math.min(4, Number(init.settings?.maxConcurrent) || 2));
         state.storage = init.storage || state.storage;
         state.cookies = init.cookies || state.cookies;
         state.downloads = init.downloads || [];
         state.channels = init.channels || [];
         state.engineState = init.engineState || 'INITIALIZING';
         if (init.ytdlpVersion) {
-          $('engineDetailText').textContent = `TubeFlow v${init.appVersion || '1.2.0'} • yt-dlp ${init.ytdlpVersion}`;
+          $('engineDetailText').textContent = `TubeFlow v${init.appVersion || '1.3.0'} • yt-dlp ${init.ytdlpVersion}`;
         }
       } catch (_) {}
     } else {
       seedBrowserPreview();
     }
     $('defaultQualitySelect').value = state.defaultQuality;
+    $('maxConcurrentSelect').value = String(state.maxConcurrent);
     bindEvents();
     applyLanguage();
   }
